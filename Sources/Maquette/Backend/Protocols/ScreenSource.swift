@@ -10,10 +10,3 @@ public protocol ScreenSource {
     /// Renders one frame at the exact pixel size of the screen of `device`.
     func makeFrame(for device: Device) async throws -> CGImage
 }
-
-/// An error thrown while capturing a frame.
-public enum ScreenSourceError: Error, Sendable {
-
-    /// The view hierarchy could not be drawn into an image.
-    case captureFailed
-}
