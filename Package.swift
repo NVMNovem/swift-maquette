@@ -1,5 +1,6 @@
 // swift-tools-version: 6.2
 
+import CompilerPluginSupport
 import PackageDescription
 
 let package = Package(
@@ -14,8 +15,31 @@ let package = Package(
     products: [
         .library(name: "Maquette", targets: ["Maquette"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"605.0.0"),
+    ],
     targets: [
-        .target(name: "Maquette", resources: [.process("Resources")]),
+        .macro(
+            name: "MaquetteMacros",
+            dependencies: [
+                .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
+            ]
+        ),
+        .target(
+            name: "Maquette",
+            dependencies: ["MaquetteMacros"],
+            resources: [.process("Resources")]
+        ),
         .testTarget(name: "MaquetteTests", dependencies: ["Maquette"]),
+        .testTarget(
+            name: "MaquetteMacrosTests",
+            dependencies: [
+                "MaquetteMacros",
+                .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
+                .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
+            ]
+        ),
     ]
 )

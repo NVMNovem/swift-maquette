@@ -4,7 +4,7 @@ import CoreGraphics
 ///
 /// A `Device` carries two sets of measurements: the screen as iOS sees it (points,
 /// scale, safe area) and the body as the 3D scene sees it (metres).
-public struct Device: Hashable, Sendable {
+public struct Device: Hashable, Codable, Sendable {
 
     /// A human-readable name, such as "iPhone 17 Pro".
     public var name: String
@@ -67,7 +67,7 @@ public struct Device: Hashable, Sendable {
 extension Device {
 
     /// The platform that a device runs.
-    public enum Platform: Hashable, Sendable {
+    public enum Platform: String, Hashable, Codable, Sendable {
         case iOS
         case macOS
 
@@ -84,7 +84,7 @@ extension Device {
     }
 
     /// The safe area of a screen, in points.
-    public struct SafeAreaInsets: Hashable, Sendable {
+    public struct SafeAreaInsets: Hashable, Codable, Sendable {
         public var top: CGFloat
         public var leading: CGFloat
         public var bottom: CGFloat
@@ -99,7 +99,7 @@ extension Device {
     }
 
     /// The outer size of a device body, in metres.
-    public struct BodySize: Hashable, Sendable {
+    public struct BodySize: Hashable, Codable, Sendable {
         public var width: Double
         public var height: Double
         public var depth: Double
