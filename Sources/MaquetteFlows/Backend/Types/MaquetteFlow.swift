@@ -27,8 +27,10 @@ import XCTest
 /// folder as the frames of `MaquetteExporter`, and ``finish()`` adds the flow to its
 /// `manifest.json` as a frame sequence.
 ///
-/// A screenshot takes a few tenths of a second, so ``record(for:)`` gives a handful
-/// of frames per second and not a smooth video.
+/// A screenshot takes about a tenth of a second, so ``record(for:)`` gives around ten
+/// frames per second and not a smooth video. An action such as `tap()` only returns
+/// once the app is idle again, so the transition that it starts is over by then:
+/// a flow shows the screens between the steps, not the transitions.
 @MainActor
 public final class MaquetteFlow {
 
@@ -83,7 +85,8 @@ public final class MaquetteFlow {
     /// Launches the app in the variant of the flow: its appearance, Dynamic Type size
     /// and locale.
     ///
-    /// The appearance is a setting of the device and stays after the test.
+    /// The appearance is a setting of the device and stays after the test. The
+    /// language only changes when the app is localized in it.
     public func launch(_ app: XCUIApplication) {
         app.launchArguments += variant.launchArguments
         #if os(iOS)
@@ -126,7 +129,8 @@ public final class MaquetteFlow {
     }
 
     /// Captures the screen again and again for a while, as fast as screenshots can be
-    /// taken. Use it right after an action that starts an animation or a transition.
+    /// taken. Use it for something that keeps moving by itself, such as a loading
+    /// animation. A transition that a tap starts is over before `tap()` returns.
     public func record(for duration: Duration) throws {
         let end = clock.now + duration
         repeat {

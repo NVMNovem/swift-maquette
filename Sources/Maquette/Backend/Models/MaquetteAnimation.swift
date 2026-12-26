@@ -37,8 +37,8 @@ public struct MaquetteAnimation: Hashable, Sendable {
     /// or `nil` to pick a value that fits ``framesPerSecond``. A value of 1 records
     /// at the real pace.
     ///
-    /// With `nil`, a recording that can't keep up starts again twice as slow. With a
-    /// value, it fails instead.
+    /// A recording that can't keep up starts again: twice as slow with `nil`, and at
+    /// the same pace with a value. After three attempts it fails.
     public var slowdown: Double?
 
     public init(duration: Duration, framesPerSecond: Int = 30, slowdown: Double? = nil) {

@@ -54,21 +54,21 @@ extension SwiftUIScreenSource {
     /// a `TimelineView`, a timer and `Task.sleep` keep their own pace: record those
     /// with a slowdown of 1.
     ///
-    /// When a capture comes too late for its frame and the slowdown was left to
-    /// Maquette, the recording starts again with a new view, twice as slow.
+    /// When a capture comes too late for its frame, the recording starts again with a
+    /// new view: twice as slow when the slowdown was left to Maquette, and at the same
+    /// pace when it was asked for.
     public func makeFrames(
         for device: Device,
         animation: MaquetteAnimation,
         receive: @MainActor (CGImage, Int) async throws -> Void
     ) async throws {
         var slowdown = animation.initialSlowdown
-        // A slowdown that was asked for is part of how the recording looks.
-        let attempts = animation.slowdown == nil ? Self.recordingAttempts : 1
-        for attempt in 1...attempts {
+        for attempt in 1...Self.recordingAttempts {
             if try await record(animation, on: device, slowdown: slowdown, receive: receive) {
                 return
             }
-            if attempt < attempts {
+            // A slowdown that was asked for is part of how the recording looks.
+            if animation.slowdown == nil, attempt < Self.recordingAttempts {
                 slowdown *= 2
             }
         }

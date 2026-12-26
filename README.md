@@ -104,6 +104,9 @@ Maquettes/
   navigation transition, an implicit `.animation(_:value:)`, a `TimelineView` and a
   timer keep their own pace. Record those at the real pace with fewer frames per
   second: `MaquetteAnimation(duration: .seconds(2), framesPerSecond: 12, slowdown: 1)`.
+- A recording in which a capture comes too late for its frame starts again, up to
+  three times. At the real pace that happens now and then, mostly right after a
+  build.
 
 ## Recording flows
 
@@ -140,8 +143,15 @@ final class LoginFlowTests: XCTestCase {
   size and locale.
 - The flow lands in the same folder as the other frames, under
   `Login/flow_iphone-17-pro_light_large_en_US/`, and in the same `manifest.json`.
-- A screenshot takes a few tenths of a second. `record(for:)` gives a handful of
+- `launch(_:)` only changes the language when the app is localized in it.
+- A screenshot takes about a tenth of a second, so `record(for:)` gives around ten
   frames per second, each with the moment it was taken.
+- `tap()` and the other actions return once the app is idle again. The transition
+  that a tap starts is over by then, so a flow shows the screens between the steps
+  and not the transitions. To show a transition, record the screen as an animation
+  at the real pace.
+- The status bar shows the real time. Fix it before the run with
+  `xcrun simctl status_bar booted override --time 9:41`.
 
 ## The manifest
 
