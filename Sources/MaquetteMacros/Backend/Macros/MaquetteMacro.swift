@@ -24,7 +24,11 @@ public struct MaquetteMacro: DeclarationMacro {
         // The arguments are passed on unchanged. The macro declaration and the
         // initializer of `MaquetteDefinition` take the same parameters, so the
         // compiler has already checked them against that signature.
-        var definition = "Maquette.MaquetteDefinition(\(node.arguments.trimmed))"
+        //
+        // The initializer is written as `.init`, which takes its type from the return
+        // type of the property. Spelling it `Maquette.MaquetteDefinition(...)` doesn't
+        // compile: in an expression `Maquette` is the macro, not the module.
+        var definition = ".init(\(node.arguments.trimmed))"
         if let content = node.trailingClosure {
             definition += " \(content.trimmed)"
         }

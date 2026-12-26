@@ -9,6 +9,8 @@ import SwiftSyntaxMacrosGenericTestSupport
 
 @Suite struct MaquetteMacroTests {
 
+    // The content closure is copied as it was written, so its body keeps the
+    // indentation of the source and not that of the generated class.
     @Test func expandsToAProviderClass() {
         assertExpansion(
             """
@@ -19,8 +21,8 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
                 override class var definition: Maquette.MaquetteDefinition? {
-                    Maquette.MaquetteDefinition("Login", device: .iPhone17Pro) {
-                        LoginView(state: .error)
+                    .init("Login", device: .iPhone17Pro) {
+                LoginView(state: .error)
                     }
                 }
             }
@@ -38,8 +40,8 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
                 override class var definition: Maquette.MaquetteDefinition? {
-                    Maquette.MaquetteDefinition("Login", device: .iPhone17Pro, colorSchemes: [.light, .dark], locales: [Locale(identifier: "nl")]) {
-                        LoginView()
+                    .init("Login", device: .iPhone17Pro, colorSchemes: [.light, .dark], locales: [Locale(identifier: "nl")]) {
+                LoginView()
                     }
                 }
             }
@@ -55,7 +57,7 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
                 override class var definition: Maquette.MaquetteDefinition? {
-                    Maquette.MaquetteDefinition("Login", device: .iPhone17Pro, content: makeLogin)
+                    .init("Login", device: .iPhone17Pro, content: makeLogin)
                 }
             }
             """
