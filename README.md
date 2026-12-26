@@ -29,6 +29,37 @@ import Maquette
 The view shows its state by itself, so a screen with an error or a filled list needs
 no test data and no UI test that taps its way there.
 
+## Waiting for content
+
+A still is captured as soon as the view has appeared. Content that loads after that,
+such as products from a server, would be missing. Tell Maquette when the view shows
+what you want:
+
+```swift
+ProductList(products)
+    .maquetteReady(!products.isEmpty)
+```
+
+- Put the modifier on a view that is there from the start, not on the content that
+  appears once loading is done. Several views can use it: Maquette waits for all of
+  them.
+- Maquette gives up after 30 seconds, and the export fails with
+  `ScreenSourceError.notReady`. A screen that never loads doesn't end up as an empty
+  frame that way.
+- Outside Maquette the modifier does nothing, so it can stay in the app.
+
+To wait without changing the view, pass a delay. It counts from when the view has
+appeared and is ready:
+
+```swift
+#Maquette("Home", device: .iPhone17Pro, delay: .seconds(2)) {
+    HomeView()
+}
+```
+
+With an animation, the recording starts once the view is ready and the delay has
+passed.
+
 ## Exporting to PNG
 
 `MaquetteExporter` renders every registered screen in every variant. Call it from a

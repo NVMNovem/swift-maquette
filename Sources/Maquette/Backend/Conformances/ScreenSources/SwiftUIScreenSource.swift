@@ -24,28 +24,56 @@ public struct SwiftUIScreenSource<Content: View>: ScreenSource {
 
     private let content: Content
     private let colorScheme: ColorScheme?
+    private let delay: Duration
+    private let readinessTimeout: Duration
 
     /// - Parameters:
     ///   - colorScheme: The appearance to render in, or `nil` to follow the system.
+    ///   - delay: How long to wait before the capture, counted from when the view has
+    ///     appeared and every `maquetteReady(_:)` in it says that it is ready.
     ///   - content: The view to show on the device screen.
-    public init(colorScheme: ColorScheme? = nil, @ViewBuilder content: () -> Content) {
+    public init(colorScheme: ColorScheme? = nil, delay: Duration = .zero, @ViewBuilder content: () -> Content) {
+        self.init(
+            colorScheme: colorScheme,
+            delay: delay,
+            readinessTimeout: Self.defaultReadinessTimeout,
+            content: content
+        )
+    }
+
+    /// - Parameter readinessTimeout: How long a view may take to become ready.
+    init(
+        colorScheme: ColorScheme?,
+        delay: Duration,
+        readinessTimeout: Duration,
+        @ViewBuilder content: () -> Content
+    ) {
         self.content = content()
         self.colorScheme = colorScheme
+        self.delay = max(.zero, delay)
+        self.readinessTimeout = readinessTimeout
     }
 }
 
 extension SwiftUIScreenSource {
 
     public func makeFrame(for device: Device) async throws -> CGImage {
-        let session = try CaptureSession(content: content, device: device, colorScheme: colorScheme)
+        let readinessManager = ReadinessManager()
+        let session = try CaptureSession(
+            content: content.environment(\.readinessManager, readinessManager),
+            device: device,
+            colorScheme: colorScheme
+        )
         defer { session.close() }
 
         // Give SwiftUI one turn of the run loop to commit its first render.
         try await Task.sleep(for: Self.settleTime)
+        try await waitForContent(readinessManager)
         return try session.capture(afterScreenUpdates: true)
     }
 
-    /// Records the view from the moment it appears.
+    /// Records the view from the moment it appears, or from the moment it is ready
+    /// and the delay has passed.
     ///
     /// The animations of the view run slower by ``MaquetteAnimation/slowdown`` and
     /// the frames are captured that much further apart, so the sequence plays at the
@@ -87,15 +115,19 @@ extension SwiftUIScreenSource {
         let clock = ContinuousClock()
         let interval = animation.frameInterval * slowdown
 
+        let readinessManager = ReadinessManager()
         let session = try CaptureSession(
-            content: content.transaction { transaction in
-                transaction.animation = transaction.animation?.speed(1 / slowdown)
-            },
+            content: content
+                .transaction { transaction in
+                    transaction.animation = transaction.animation?.speed(1 / slowdown)
+                }
+                .environment(\.readinessManager, readinessManager),
             device: device,
             colorScheme: colorScheme
         )
         defer { session.close() }
         try await Task.sleep(for: Self.settleTime)
+        try await waitForContent(readinessManager)
 
         // The frames are timed from here and not from before the view was hosted:
         // setting up the window takes longer than a frame, and that time would put
@@ -117,7 +149,22 @@ extension SwiftUIScreenSource {
         return true
     }
 
+    /// Waits until the hosted view shows what has to be captured: until every
+    /// `maquetteReady(_:)` in it says so, and then for the delay.
+    private func waitForContent(_ readinessManager: ReadinessManager) async throws {
+        if !readinessManager.isReady {
+            try await readinessManager.waitUntilReady(timeout: readinessTimeout)
+            // One more turn of the run loop, to render what the view just loaded.
+            try await Task.sleep(for: Self.settleTime)
+        }
+        if delay > .zero {
+            try await Task.sleep(for: delay)
+        }
+    }
+
     private static var settleTime: Duration { .milliseconds(50) }
+
+    private static var defaultReadinessTimeout: Duration { .seconds(30) }
 
     private static var recordingAttempts: Int { 3 }
 }
