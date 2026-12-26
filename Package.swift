@@ -14,6 +14,8 @@ let package = Package(
     ],
     products: [
         .library(name: "Maquette", targets: ["Maquette"]),
+        // For UI test targets only: it links XCTest.
+        .library(name: "MaquetteFlows", targets: ["MaquetteFlows"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"605.0.0"),
@@ -32,7 +34,9 @@ let package = Package(
             dependencies: ["MaquetteMacros"],
             resources: [.process("Resources")]
         ),
+        .target(name: "MaquetteFlows", dependencies: ["Maquette"]),
         .testTarget(name: "MaquetteTests", dependencies: ["Maquette"]),
+        .testTarget(name: "MaquetteFlowsTests", dependencies: ["MaquetteFlows"]),
         .testTarget(
             name: "MaquetteMacrosTests",
             dependencies: [

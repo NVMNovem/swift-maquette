@@ -16,6 +16,9 @@ import AppKit
 ///
 /// The frame looks like the platform that rendered it. Capture iOS screens in iOS and
 /// Mac screens on macOS.
+///
+/// An animation is recorded in slow motion, because a capture takes longer than a
+/// frame lasts. See ``makeFrames(for:animation:receive:)`` for what that covers.
 @MainActor
 public struct SwiftUIScreenSource<Content: View>: ScreenSource {
 
@@ -31,16 +34,102 @@ public struct SwiftUIScreenSource<Content: View>: ScreenSource {
     }
 }
 
-#if canImport(UIKit)
 extension SwiftUIScreenSource {
 
     public func makeFrame(for device: Device) async throws -> CGImage {
-        let bounds = CGRect(origin: .zero, size: device.screenSize)
+        let session = try CaptureSession(content: content, device: device, colorScheme: colorScheme)
+        defer { session.close() }
+
+        // Give SwiftUI one turn of the run loop to commit its first render.
+        try await Task.sleep(for: Self.settleTime)
+        return try session.capture()
+    }
+
+    /// Records the view from the moment it appears.
+    ///
+    /// The animations of the view run slower by ``MaquetteAnimation/slowdown`` and
+    /// the frames are captured that much further apart, so the sequence plays at the
+    /// normal speed. This slows down what SwiftUI animates through a transaction:
+    /// `withAnimation`, and the views that build on it. It doesn't slow down what
+    /// follows the clock itself, such as `TimelineView`, a timer or `Task.sleep`.
+    ///
+    /// When a capture comes too late for its frame, the recording starts again with
+    /// a new view at twice the slowdown.
+    public func makeFrames(
+        for device: Device,
+        animation: MaquetteAnimation,
+        receive: @MainActor (CGImage, Int) async throws -> Void
+    ) async throws {
+        var slowdown = animation.initialSlowdown
+        for attempt in 1...Self.recordingAttempts {
+            if try await record(animation, on: device, slowdown: slowdown, receive: receive) {
+                return
+            }
+            if attempt < Self.recordingAttempts {
+                slowdown *= 2
+            }
+        }
+        throw ScreenSourceError.recordingTooSlow(slowdown: slowdown)
+    }
+
+    /// Records the animation once.
+    ///
+    /// - Returns: Whether every frame was captured in time.
+    private func record(
+        _ animation: MaquetteAnimation,
+        on device: Device,
+        slowdown: Double,
+        receive: @MainActor (CGImage, Int) async throws -> Void
+    ) async throws -> Bool {
+        let clock = ContinuousClock()
+        let interval = animation.frameInterval * slowdown
+
+        let start = clock.now
+        let session = try CaptureSession(
+            content: content.transaction { transaction in
+                transaction.animation = transaction.animation?.speed(1 / slowdown)
+            },
+            device: device,
+            colorScheme: colorScheme
+        )
+        defer { session.close() }
+        try await Task.sleep(for: Self.settleTime)
+
+        for index in 0..<animation.frameCount {
+            let due = start + interval * index
+            // The first frame is always a little late: the view has to appear first.
+            if index > 0, clock.now > due + interval / 2 {
+                return false
+            }
+            try await clock.sleep(until: due)
+            try await receive(try session.capture(), index)
+        }
+        return true
+    }
+
+    private static var settleTime: Duration { .milliseconds(50) }
+
+    private static var recordingAttempts: Int { 3 }
+}
+
+#if canImport(UIKit)
+/// A view that is hosted in its own window for as long as frames of it are captured.
+@MainActor
+private final class CaptureSession {
+
+    private let window: UIWindow
+    private let host: UIViewController
+    private let bounds: CGRect
+    private let format: UIGraphicsImageRendererFormat
+
+    init(content: some View, device: Device, colorScheme: ColorScheme?) throws {
+        bounds = CGRect(origin: .zero, size: device.screenSize)
 
         let host = UIHostingController(rootView: content)
         host.view.backgroundColor = .systemBackground
+        self.host = host
 
-        let window = Self.makeWindow()
+        window = Self.makeWindow()
         // Behind the app's own windows, so that the capture window is never seen.
         window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue - 1)
         window.frame = bounds
@@ -51,10 +140,6 @@ extension SwiftUIScreenSource {
         }
         window.rootViewController = host
         window.isHidden = false
-        defer {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
         window.layoutIfNeeded()
 
         // The window inherits the safe area of the screen it happens to be on.
@@ -71,23 +156,26 @@ extension SwiftUIScreenSource {
         host.view.setNeedsLayout()
         window.layoutIfNeeded()
 
-        // Give SwiftUI one turn of the run loop to commit its first render.
-        try await Task.sleep(for: .milliseconds(50))
-
-        let format = UIGraphicsImageRendererFormat()
+        format = UIGraphicsImageRendererFormat()
         format.scale = device.scale
         format.opaque = true
         format.preferredRange = .standard
+    }
 
+    func capture() throws -> CGImage {
         var didDraw = false
         let image = UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
             didDraw = host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
         }
-
         guard didDraw, let frame = image.cgImage else {
             throw ScreenSourceError.captureFailed
         }
         return frame
+    }
+
+    func close() {
+        window.isHidden = true
+        window.rootViewController = nil
     }
 
     /// A window in the active scene. `drawHierarchy` only draws views that are in a
@@ -102,10 +190,18 @@ extension SwiftUIScreenSource {
     }
 }
 #elseif canImport(AppKit)
-extension SwiftUIScreenSource {
+/// A view that is hosted in its own window for as long as frames of it are captured.
+@MainActor
+private final class CaptureSession {
 
-    public func makeFrame(for device: Device) async throws -> CGImage {
-        let bounds = CGRect(origin: .zero, size: device.screenSize)
+    private let window: NSWindow
+    private let host: NSView
+    private let bounds: CGRect
+    private let pixelSize: CGSize
+
+    init(content: some View, device: Device, colorScheme: ColorScheme?) throws {
+        bounds = CGRect(origin: .zero, size: device.screenSize)
+        pixelSize = device.pixelSize
 
         let host = NSHostingView(rootView: content)
         host.frame = bounds
@@ -122,25 +218,23 @@ extension SwiftUIScreenSource {
             bottom: insets.bottom,
             right: isRightToLeft ? insets.leading : insets.trailing
         )
+        self.host = host
 
         // A view only gets its appearance and draws its AppKit-backed children once
         // it is in a window. The window is never ordered on screen.
-        let window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        defer { window.contentView = nil }
         host.layoutSubtreeIfNeeded()
+    }
 
-        // Give SwiftUI one turn of the run loop to commit its first render.
-        try await Task.sleep(for: .milliseconds(50))
-
+    func capture() throws -> CGImage {
         // A bitmap with the pixel size of the device and the point size of the view,
         // so that the capture has the scale of the device and not of this Mac's display.
-        let pixels = device.pixelSize
         guard let bitmap = NSBitmapImageRep(
             bitmapDataPlanes: nil,
-            pixelsWide: Int(pixels.width),
-            pixelsHigh: Int(pixels.height),
+            pixelsWide: Int(pixelSize.width),
+            pixelsHigh: Int(pixelSize.height),
             bitsPerSample: 8,
             samplesPerPixel: 4,
             hasAlpha: true,
@@ -158,6 +252,10 @@ extension SwiftUIScreenSource {
             throw ScreenSourceError.captureFailed
         }
         return frame
+    }
+
+    func close() {
+        window.contentView = nil
     }
 }
 #endif

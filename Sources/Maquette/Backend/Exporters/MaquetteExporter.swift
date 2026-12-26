@@ -1,7 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
 /// Renders maquettes and writes them to a folder as PNG files, with a manifest.
 ///
@@ -58,8 +56,12 @@ public struct MaquetteExporter {
 
     /// Renders every variant of every maquette and writes the frames to `directory`.
     ///
-    /// Existing files with the same name are replaced. Other files in the folder are
-    /// left alone.
+    /// A maquette with an animation is written as a folder of numbered frames, and
+    /// its last frame also as a still.
+    ///
+    /// Existing files with the same name are replaced, and so are the frames of an
+    /// animation that is exported again. Other files in the folder are left alone.
+    /// The flows that UI tests recorded into the folder stay in the manifest.
     ///
     /// - Parameter directory: The folder to write to, or `nil` for
     ///   ``defaultDirectory``. It is created when it doesn't exist.
@@ -82,11 +84,23 @@ public struct MaquetteExporter {
         }
 
         var frames: [MaquetteManifest.Frame] = []
+        var sequences: [MaquetteManifest.FrameSequence] = []
         for job in jobs {
-            let image = try await job.definition.makeFrame(for: job.variant)
             let url = directory.appending(path: job.path, directoryHint: .notDirectory)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Self.writePNG(image, to: url)
+
+            let image: CGImage
+            if let animation = job.definition.animation {
+                let sequence = try await Self.exportSequence(
+                    of: job.definition, in: job.variant, animation: animation, to: directory
+                )
+                sequences.append(sequence.manifest)
+                image = sequence.lastFrame
+            } else {
+                image = try await job.definition.makeFrame(for: job.variant)
+            }
+            try await Self.write(image, to: url)
+
             frames.append(
                 MaquetteManifest.Frame(
                     name: job.definition.name,
@@ -101,34 +115,105 @@ public struct MaquetteExporter {
             )
         }
 
-        let manifest = MaquetteManifest(frames: frames)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try encoder.encode(manifest).write(
-            to: directory.appending(path: MaquetteManifest.fileName, directoryHint: .notDirectory),
-            options: .atomic
-        )
+        // The UI tests are another process that writes its flows to the same folder.
+        let flows = (try? MaquetteManifest.read(from: directory))?.sequences.filter { $0.kind == .flow } ?? []
+        let manifest = MaquetteManifest(frames: frames, sequences: sequences + flows)
+        try manifest.write(to: directory)
         return manifest
     }
 }
 
 extension MaquetteExporter {
 
-    /// The path of the file for one frame, relative to the export folder.
+    /// Records the animation of a maquette in one variant and writes its frames.
+    private static func exportSequence(
+        of definition: MaquetteDefinition,
+        in variant: MaquetteVariant,
+        animation: MaquetteAnimation,
+        to directory: URL
+    ) async throws -> (manifest: MaquetteManifest.FrameSequence, lastFrame: CGImage) {
+        let folderPath = sequencePath(name: definition.name, kind: .animation, device: definition.device, variant: variant)
+        let folder = directory.appending(path: folderPath, directoryHint: .isDirectory)
+        // Frames of an earlier, longer export would otherwise stay behind.
+        if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) {
+            try FileManager.default.removeItem(at: folder)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        var lastFrame: CGImage?
+        try await definition.makeFrames(for: variant, animation: animation) { image, index in
+            let url = directory.appending(path: framePath(index: index, in: folderPath), directoryHint: .notDirectory)
+            try await write(image, to: url)
+            lastFrame = image
+        }
+        guard let lastFrame else {
+            throw ScreenSourceError.captureFailed
+        }
+
+        let sequence = MaquetteManifest.FrameSequence(
+            name: definition.name,
+            kind: .animation,
+            device: definition.device,
+            colorScheme: variant.colorSchemeName,
+            dynamicTypeSize: variant.dynamicTypeSizeName,
+            locale: variant.localeIdentifier,
+            width: lastFrame.width,
+            height: lastFrame.height,
+            framesPerSecond: Double(animation.framesPerSecond),
+            frames: (0..<animation.frameCount).map { index in
+                MaquetteManifest.TimedFrame(path: framePath(index: index, in: folderPath), time: animation.time(ofFrame: index))
+            }
+        )
+        return (sequence, lastFrame)
+    }
+
+    /// Writes a PNG file away from the main actor, so that an animation that is
+    /// being recorded keeps running meanwhile.
+    private static func write(_ image: CGImage, to url: URL) async throws {
+        try await Task.detached {
+            try image.writePNG(to: url)
+        }.value
+    }
+
+    /// The path of the file for one still frame, relative to the export folder.
     static func path(for definition: MaquetteDefinition, in variant: MaquetteVariant) -> String {
-        let file = [
-            fileName(for: definition.device.name).lowercased(),
+        "\(fileName(for: definition.name))/\(variantFileName(device: definition.device, variant: variant)).png"
+    }
+
+    /// The path of the folder for the frames of a sequence, relative to the export
+    /// folder. A flow gets its own folder, so that it can share its name with a
+    /// maquette.
+    package static func sequencePath(
+        name: String,
+        kind: MaquetteManifest.FrameSequence.Kind,
+        device: Device,
+        variant: MaquetteVariant
+    ) -> String {
+        let folder = variantFileName(device: device, variant: variant)
+        switch kind {
+        case .animation: return "\(fileName(for: name))/\(folder)"
+        case .flow: return "\(fileName(for: name))/flow_\(folder)"
+        }
+    }
+
+    /// The path of one frame of a sequence, relative to the export folder.
+    static func framePath(index: Int, in sequencePath: String) -> String {
+        "\(sequencePath)/\(String(format: "%04d", index + 1)).png"
+    }
+
+    /// The part of a file name that says which device and variant a frame shows.
+    private static func variantFileName(device: Device, variant: MaquetteVariant) -> String {
+        [
+            fileName(for: device.name).lowercased(),
             variant.colorSchemeName,
             variant.dynamicTypeSizeName,
             fileName(for: variant.localeIdentifier),
         ].joined(separator: "_")
-        return "\(fileName(for: definition.name))/\(file).png"
     }
 
     /// Makes a name safe to use as a file name: every run of characters other than
     /// letters, digits, `-` and `_` becomes a single `-`.
-    static func fileName(for name: String) -> String {
+    package static func fileName(for name: String) -> String {
         var result = ""
         for character in name {
             if character.isLetter || character.isNumber || character == "-" || character == "_" {
@@ -139,17 +224,5 @@ extension MaquetteExporter {
         }
         let trimmed = result.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         return trimmed.isEmpty ? "untitled" : trimmed
-    }
-
-    private static func writePNG(_ image: CGImage, to url: URL) throws {
-        guard let destination = CGImageDestinationCreateWithURL(
-            url as CFURL, UTType.png.identifier as CFString, 1, nil
-        ) else {
-            throw MaquetteExportError.writeFailed(url)
-        }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else {
-            throw MaquetteExportError.writeFailed(url)
-        }
     }
 }

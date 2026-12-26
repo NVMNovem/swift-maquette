@@ -29,8 +29,54 @@ private struct SampleScreen: View {
     }
 }
 
+/// A red square that slides 160 points to the right in one second, from the moment
+/// the view appears.
+private struct SlidingSquare: View {
+
+    @State private var hasMoved = false
+
+    var body: some View {
+        Color.white
+            .overlay(alignment: .topLeading) {
+                Color.red
+                    .frame(width: 20, height: 20)
+                    .offset(x: hasMoved ? 160 : 0)
+            }
+            .ignoresSafeArea()
+            .onAppear {
+                withAnimation(.linear(duration: 1)) { hasMoved = true }
+            }
+    }
+}
+
 @MainActor
 @Suite struct SwiftUIScreenSourceTests {
+
+    /// The frames have to show the animation on its way, at the pace of the
+    /// recording and not of the clock: halfway the frames the square is halfway.
+    @Test(.enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture })
+    func recordsAnAnimationInSlowMotion() async throws {
+        let device = Device.currentPlatformSample
+        let animation = MaquetteAnimation(duration: .seconds(1), framesPerSecond: 4)
+        let source = SwiftUIScreenSource(colorScheme: .light) { SlidingSquare() }
+        var positions: [Int: Int] = [:]
+
+        try await source.makeFrames(for: device, animation: animation) { frame, index in
+            #expect(frame.width == 400)
+            #expect(frame.height == 600)
+            // Row 20 is 10 points from the top, inside the square. The scale is 2.
+            positions[index] = try #require(Pixels(frame)).firstRedPixel(inRow: 20)
+        }
+
+        #expect(positions.count == 5)
+        let start = try #require(positions[0])
+        let middle = try #require(positions[2])
+        let end = try #require(positions[4])
+        print("Maquette animation positions: \(positions.sorted { $0.key < $1.key }.map(\.value))")
+        #expect(start < 40)
+        #expect((120...200).contains(middle))
+        #expect(end > 300)
+    }
 
     @Test(
         .enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture },
@@ -49,7 +95,7 @@ private struct SampleScreen: View {
         print("Maquette capture written to \(url.path)")
 
         // A capture that silently failed is a single flat colour.
-        #expect(Self.distinctColors(in: frame) > 8)
+        #expect(try #require(Pixels(frame)).distinctColorCount > 8)
     }
 
     /// Documents the limitation instead of hiding it: without a window scene the
@@ -78,35 +124,5 @@ private struct SampleScreen: View {
         CGImageDestinationAddImage(destination, image, nil)
         try #require(CGImageDestinationFinalize(destination))
         return url
-    }
-
-    /// The number of distinct colours on a coarse grid of sample points.
-    private static func distinctColors(in image: CGImage) -> Int {
-        let width = image.width
-        let height = image.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        guard drawn else { return 0 }
-
-        var colors = Set<UInt32>()
-        for y in stride(from: 0, to: height, by: 6) {
-            for x in stride(from: 0, to: width, by: 6) {
-                let i = (y * width + x) * 4
-                colors.insert(UInt32(pixels[i]) << 16 | UInt32(pixels[i + 1]) << 8 | UInt32(pixels[i + 2]))
-            }
-        }
-        return colors.count
     }
 }
