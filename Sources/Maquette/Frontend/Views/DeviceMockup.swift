@@ -80,6 +80,8 @@ public struct DeviceMockup<Content: View>: View {
         let texture = texture
         let isModelReady = isModelReady
 
+        GeometryReader { proxy in
+        let size = proxy.size
         RealityView { scene in
             #if os(iOS)
             // iOS defaults to the device camera; a mockup is never augmented reality.
@@ -91,7 +93,9 @@ public struct DeviceMockup<Content: View>: View {
             model.orientation = orientation
             scene.add(model)
 
-            scene.add(Self.makeCamera(for: device))
+            let camera = Self.makeCamera()
+            Self.frame(model, with: camera, in: size, for: device)
+            scene.add(camera)
             scene.add(Self.makeLight(intensity: 4000, from: [-1, 1.5, 2]))
             scene.add(Self.makeLight(intensity: 1500, from: [1.5, -0.5, 1]))
 
@@ -101,9 +105,13 @@ public struct DeviceMockup<Content: View>: View {
         } update: { scene in
             guard isModelReady, let model = scene.entities.first(where: { $0.name == Self.modelName }) else { return }
             model.orientation = orientation
+            if let camera = scene.entities.first(where: { $0.name == Self.cameraName }) {
+                Self.frame(model, with: camera, in: size, for: device)
+            }
             if let texture {
                 DeviceEntity.show(texture, on: model)
             }
+        }
         }
         .overlay {
             if rendersOnAnotherPlatform {
@@ -177,14 +185,31 @@ extension DeviceMockup {
 
     private static var modelName: String { "maquette.device" }
 
-    /// A camera far enough away to frame the whole device.
-    private static func makeCamera(for device: Device) -> Entity {
+    private static var cameraName: String { "maquette.camera" }
+
+    /// The vertical field of view of the camera, in degrees.
+    private static var fieldOfView: Float { 30 }
+
+    private static func makeCamera() -> Entity {
         let camera = PerspectiveCamera()
-        camera.camera.fieldOfViewInDegrees = 30
+        camera.name = cameraName
+        camera.camera.fieldOfViewOrientation = .vertical
+        camera.camera.fieldOfViewInDegrees = fieldOfView
         camera.camera.near = 0.01
         camera.camera.far = 10
-        camera.position = [0, 0, Float(device.bodySize.height) * 2.6]
         return camera
+    }
+
+    /// Moves the camera so that the device, as it is rotated now, fills the view.
+    private static func frame(_ model: Entity, with camera: Entity, in size: CGSize, for device: Device) {
+        guard size.width > 0, size.height > 0 else { return }
+        let distance = DeviceEntity.fittingDistance(
+            for: device,
+            orientation: model.orientation,
+            aspectRatio: Float(size.width / size.height),
+            fieldOfView: fieldOfView
+        )
+        camera.position = [0, 0, distance]
     }
 
     private static func makeLight(intensity: Float, from position: SIMD3<Float>) -> Entity {
