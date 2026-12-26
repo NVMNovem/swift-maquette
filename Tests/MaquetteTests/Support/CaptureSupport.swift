@@ -10,13 +10,20 @@ import UIKit
 /// window scene. A package test bundle runs in the bare `xctest` process without
 /// one, so the capture only works when the tests are hosted in an app. On macOS the
 /// capture draws in-process and needs no host app.
-@MainActor
+///
+/// The getter goes to the main actor itself. As a `@MainActor` property it was read
+/// on a background thread by the condition of a `@Test` in a `@MainActor` suite,
+/// which crashed the hosted test run as soon as there was a scene to look at.
 var canCapture: Bool {
-    #if canImport(UIKit)
-    UIApplication.shared.connectedScenes.contains { $0 is UIWindowScene }
-    #else
-    true
-    #endif
+    get async {
+        #if canImport(UIKit)
+        await MainActor.run {
+            UIApplication.shared.connectedScenes.contains { $0 is UIWindowScene }
+        }
+        #else
+        true
+        #endif
+    }
 }
 
 extension Device {
