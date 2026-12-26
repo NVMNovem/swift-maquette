@@ -60,6 +60,11 @@ Maquettes/
 
 - On iOS the test has to be hosted in an app, because a view can only be captured in
   a process with a window scene. The test target of an app is hosted by default.
+- Link Maquette in the app target only, and let the hosted test use it through the
+  app. When the test target links the package too, the process can hold two copies of
+  it, and screens registered in the app may then not be found.
+- On the command line `xcodebuild` asks to trust a macro package first. Trust it once
+  in Xcode, or pass `-skipMacroValidation`.
 - A screen is rendered on the platform of its device only. A test run on macOS leaves
   iOS screens out.
 - The locale reaches the view through the SwiftUI environment. `Text("Key")` follows
