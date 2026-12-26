@@ -49,8 +49,42 @@ private struct SlidingSquare: View {
     }
 }
 
+/// A screen that turns from white to red 300 ms after it appeared, without saying
+/// that it is loading.
+private struct LateScreen: View {
+
+    @State private var isLate = false
+
+    var body: some View {
+        (isLate ? Color.red : Color.white)
+            .ignoresSafeArea()
+            .task {
+                try? await Task.sleep(for: .milliseconds(300))
+                isLate = true
+            }
+    }
+}
+
 @MainActor
 @Suite struct SwiftUIScreenSourceTests {
+
+    @Test(.enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture })
+    func capturesRightAwayWithoutADelay() async throws {
+        let source = SwiftUIScreenSource(colorScheme: .light) { LateScreen() }
+
+        let frame = try await source.makeFrame(for: .currentPlatformSample)
+
+        #expect(try #require(Pixels(frame)).firstRedPixel(inRow: 20) == nil)
+    }
+
+    @Test(.enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture })
+    func waitsForTheDelayBeforeTheCapture() async throws {
+        let source = SwiftUIScreenSource(colorScheme: .light, delay: .seconds(1)) { LateScreen() }
+
+        let frame = try await source.makeFrame(for: .currentPlatformSample)
+
+        #expect(try #require(Pixels(frame)).firstRedPixel(inRow: 20) == 0)
+    }
 
     /// The frames have to show the animation on its way, at the pace of the
     /// recording and not of the clock: halfway the frames the square is halfway.

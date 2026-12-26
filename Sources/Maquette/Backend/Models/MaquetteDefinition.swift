@@ -52,6 +52,7 @@ public struct MaquetteDefinition: Sendable {
         colorSchemes: [ColorScheme] = [.light],
         dynamicTypeSizes: [DynamicTypeSize] = [.large],
         locales: [Locale] = [],
+        delay: Duration = .zero,
         animation: MaquetteAnimation? = nil,
         @ViewBuilder content: @escaping @MainActor () -> Content
     ) {
@@ -65,7 +66,7 @@ public struct MaquetteDefinition: Sendable {
             ),
             animation: animation
         ) { variant in
-            SwiftUIScreenSource(colorScheme: variant.colorScheme) {
+            SwiftUIScreenSource(colorScheme: variant.colorScheme, delay: delay) {
                 content().modifier(VariantEnvironmentModifier(variant: variant))
             }
         }
