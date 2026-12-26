@@ -1,14 +1,16 @@
-#if canImport(UIKit)
 import CoreGraphics
 import Foundation
 import ImageIO
 import SwiftUI
 import Testing
-import UIKit
 import UniformTypeIdentifiers
+#if canImport(UIKit)
+import UIKit
+#endif
 @testable import Maquette
 
-/// A screen with UIKit-backed views, which `ImageRenderer` doesn't draw correctly.
+/// A screen with UIKit- and AppKit-backed views, which `ImageRenderer` doesn't draw
+/// correctly.
 private struct SampleScreen: View {
     var body: some View {
         NavigationStack {
@@ -27,21 +29,26 @@ private struct SampleScreen: View {
     }
 }
 
-/// Whether the test process is an app with a window scene.
+/// Whether the test process can capture a view.
 ///
-/// `drawHierarchy` needs the render server, which only serves views in a window
-/// scene. A package test bundle runs in the bare `xctest` process without one, so
-/// the capture only works when the tests are hosted in an app.
+/// On iOS `drawHierarchy` needs the render server, which only serves views in a
+/// window scene. A package test bundle runs in the bare `xctest` process without
+/// one, so the capture only works when the tests are hosted in an app. On macOS the
+/// capture draws in-process and needs no host app.
 @MainActor
-private var hasWindowScene: Bool {
+private var canCapture: Bool {
+    #if canImport(UIKit)
     UIApplication.shared.connectedScenes.contains { $0 is UIWindowScene }
+    #else
+    true
+    #endif
 }
 
 @MainActor
 @Suite struct SwiftUIScreenSourceTests {
 
     @Test(
-        .enabled("Needs a host app: drawHierarchy fails without a window scene") { await hasWindowScene },
+        .enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture },
         arguments: [ColorScheme.light, .dark]
     )
     func capturesNavigationStackAndList(colorScheme: ColorScheme) async throws {
@@ -53,7 +60,7 @@ private var hasWindowScene: Bool {
         #expect(frame.width == 1206)
         #expect(frame.height == 2622)
 
-        let url = try Self.writePNG(frame, name: "maquette-capture-\(colorScheme)")
+        let url = try Self.writePNG(frame, name: "maquette-capture-\(Self.platform)-\(colorScheme)")
         print("Maquette capture written to \(url.path)")
 
         // A capture that silently failed is a single flat colour.
@@ -62,12 +69,20 @@ private var hasWindowScene: Bool {
 
     /// Documents the limitation instead of hiding it: without a window scene the
     /// capture has to fail with an error, not return an empty image.
-    @Test(.enabled("Only applies without a host app") { await !hasWindowScene })
+    @Test(.enabled("Only applies on iOS without a host app") { await !canCapture })
     func captureThrowsWithoutWindowScene() async {
         let source = SwiftUIScreenSource { SampleScreen() }
         await #expect(throws: ScreenSourceError.self) {
             try await source.makeFrame(for: .iPhone17Pro)
         }
+    }
+
+    private static var platform: String {
+        #if canImport(UIKit)
+        "ios"
+        #else
+        "macos"
+        #endif
     }
 
     private static func writePNG(_ image: CGImage, name: String) throws -> URL {
@@ -110,4 +125,3 @@ private var hasWindowScene: Bool {
         return colors.count
     }
 }
-#endif

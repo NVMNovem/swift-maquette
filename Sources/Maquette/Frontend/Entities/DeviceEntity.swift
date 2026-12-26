@@ -63,7 +63,9 @@ enum DeviceEntity {
     static func show(_ texture: TextureResource, on device: Entity) {
         guard let screen = device.findEntity(named: screenName) as? ModelEntity else { return }
         // Unlit: a screen emits its own light and mustn't react to the scene lighting.
-        var material = UnlitMaterial()
+        // Without the tone map, so that the colours of the frame arrive unchanged;
+        // with it, white is shown as light grey.
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = .init(tint: .white, texture: .init(texture))
         screen.model?.materials = [material]
     }
