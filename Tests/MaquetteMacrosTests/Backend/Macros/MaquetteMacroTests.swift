@@ -49,6 +49,25 @@ import SwiftSyntaxMacrosGenericTestSupport
         )
     }
 
+    @Test func passesAnAnimationOn() {
+        assertExpansion(
+            """
+            #Maquette("Welcome", device: .iPhone17Pro, animation: MaquetteAnimation(duration: .seconds(2))) {
+                WelcomeView()
+            }
+            """,
+            expandedSource: """
+            final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
+                override class var definition: Maquette.MaquetteDefinition? {
+                    .init("Welcome", device: .iPhone17Pro, animation: MaquetteAnimation(duration: .seconds(2))) {
+                WelcomeView()
+                    }
+                }
+            }
+            """
+        )
+    }
+
     @Test func acceptsContentAsAnArgument() {
         assertExpansion(
             """

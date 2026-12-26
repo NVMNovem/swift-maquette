@@ -44,6 +44,50 @@ import Testing
         #expect(try JSONDecoder().decode(MaquetteManifest.self, from: data) == manifest)
     }
 
+    @Test func writesAnAnimationAsNumberedFramesAndAStill() async throws {
+        let directory = Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let folder = "Welcome/sample-device_light_large_nl"
+        // A frame of an earlier, longer export.
+        let stale = directory.appending(path: "\(folder)/0009.png")
+        try FileManager.default.createDirectory(at: stale.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: stale)
+
+        let manifest = try await MaquetteExporter(definitions: [Self.animatedDefinition]).export(to: directory)
+
+        let sequence = try #require(manifest.sequences.first)
+        #expect(manifest.sequences.count == 1)
+        #expect(sequence.name == "Welcome")
+        #expect(sequence.kind == .animation)
+        #expect(sequence.framesPerSecond == 2)
+        #expect(sequence.width == 2)
+        #expect(sequence.height == 2)
+        #expect(sequence.frames.map(\.path) == ["\(folder)/0001.png", "\(folder)/0002.png", "\(folder)/0003.png"])
+        #expect(sequence.frames.map(\.time) == [0, 0.5, 1])
+        for frame in sequence.frames {
+            #expect(FileManager.default.fileExists(atPath: directory.appending(path: frame.path).path))
+        }
+        #expect(!FileManager.default.fileExists(atPath: stale.path))
+
+        // A reader that only knows stills finds the end of the animation.
+        #expect(manifest.frames.map(\.path) == ["\(folder).png"])
+        #expect(FileManager.default.fileExists(atPath: directory.appending(path: "\(folder).png").path))
+    }
+
+    /// The UI tests write their flows to the same folder, in another process.
+    @Test func keepsRecordedFlowsInTheManifest() async throws {
+        let directory = Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let flow = MaquetteManifest.FrameSequence.sample(name: "Login", kind: .flow)
+        let removed = MaquetteManifest.FrameSequence.sample(name: "Removed", kind: .animation)
+        try MaquetteManifest(frames: [], sequences: [flow, removed]).write(to: directory)
+
+        let manifest = try await MaquetteExporter(definitions: [Self.animatedDefinition]).export(to: directory)
+
+        #expect(manifest.sequences.map(\.name) == ["Welcome", "Login"])
+        #expect(manifest.sequences.last == flow)
+    }
+
     /// An iOS view rendered on macOS would look like a Mac app, so it isn't rendered.
     @Test func leavesOutMaquettesForAnotherPlatform() async throws {
         let directory = Self.makeDirectory()
@@ -74,6 +118,19 @@ import Testing
         #expect(MaquetteExporter.fileName(for: "Login / error: empty") == "Login-error-empty")
         #expect(MaquetteExporter.fileName(for: "en_US") == "en_US")
         #expect(MaquetteExporter.fileName(for: "../..") == "untitled")
+    }
+
+    /// An animation of a source that needs no window, so that the export runs
+    /// without a host app.
+    private static var animatedDefinition: MaquetteDefinition {
+        MaquetteDefinition(
+            "Welcome",
+            device: .currentPlatformSample,
+            variants: [MaquetteVariant(locale: Locale(identifier: "nl"))],
+            animation: MaquetteAnimation(duration: .seconds(1), framesPerSecond: 2)
+        ) { _ in
+            StillSource()
+        }
     }
 
     private static func makeDirectory() -> URL {

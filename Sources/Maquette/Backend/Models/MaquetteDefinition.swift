@@ -23,6 +23,9 @@ public struct MaquetteDefinition: Sendable {
     /// The variants to render.
     public var variants: [MaquetteVariant]
 
+    /// How the content is recorded over time, or `nil` for a still.
+    public var animation: MaquetteAnimation?
+
     private let makeSource: @MainActor (MaquetteVariant) -> any ScreenSource
 
     /// Creates a definition for any UI framework.
@@ -32,11 +35,13 @@ public struct MaquetteDefinition: Sendable {
         _ name: String,
         device: Device,
         variants: [MaquetteVariant],
+        animation: MaquetteAnimation? = nil,
         source: @escaping @MainActor (MaquetteVariant) -> any ScreenSource
     ) {
         self.name = name
         self.device = device
         self.variants = variants
+        self.animation = animation
         self.makeSource = source
     }
 
@@ -47,6 +52,7 @@ public struct MaquetteDefinition: Sendable {
         colorSchemes: [ColorScheme] = [.light],
         dynamicTypeSizes: [DynamicTypeSize] = [.large],
         locales: [Locale] = [],
+        animation: MaquetteAnimation? = nil,
         @ViewBuilder content: @escaping @MainActor () -> Content
     ) {
         self.init(
@@ -56,7 +62,8 @@ public struct MaquetteDefinition: Sendable {
                 colorSchemes: colorSchemes,
                 dynamicTypeSizes: dynamicTypeSizes,
                 locales: locales
-            )
+            ),
+            animation: animation
         ) { variant in
             SwiftUIScreenSource(colorScheme: variant.colorScheme) {
                 content().modifier(VariantEnvironmentModifier(variant: variant))
@@ -69,6 +76,20 @@ public struct MaquetteDefinition: Sendable {
     @MainActor
     public func makeFrame(for variant: MaquetteVariant) async throws -> CGImage {
         try await makeSource(variant).makeFrame(for: device)
+    }
+
+    /// Renders the frames of an animation of the content in a variant, each at the
+    /// pixel size of the screen of ``device``.
+    ///
+    /// - Parameter receive: Called with every frame and its index, in order. When the
+    ///   recording has to start again, it is called again from index 0.
+    @MainActor
+    public func makeFrames(
+        for variant: MaquetteVariant,
+        animation: MaquetteAnimation,
+        receive: @MainActor (CGImage, Int) async throws -> Void
+    ) async throws {
+        try await makeSource(variant).makeFrames(for: device, animation: animation, receive: receive)
     }
 }
 
