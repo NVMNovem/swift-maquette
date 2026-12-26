@@ -34,6 +34,7 @@ public struct DeviceMockup<Content: View>: View {
     @Environment(\.locale) private var locale
 
     @State private var texture: TextureResource?
+    @State private var isModelReady = false
 
     /// - Parameters:
     ///   - device: The device to show.
@@ -73,6 +74,12 @@ public struct DeviceMockup<Content: View>: View {
     }
 
     public var body: some View {
+        // Read the state here, in `body` itself. SwiftUI only re-evaluates a view for
+        // state that its body reads, and a read inside the closures below doesn't
+        // count: without these lines a frame that arrives late never reaches `update`.
+        let texture = texture
+        let isModelReady = isModelReady
+
         RealityView { scene in
             #if os(iOS)
             // iOS defaults to the device camera; a mockup is never augmented reality.
@@ -83,15 +90,16 @@ public struct DeviceMockup<Content: View>: View {
             model.name = Self.modelName
             model.orientation = orientation
             scene.add(model)
-            if let texture {
-                DeviceEntity.show(texture, on: model)
-            }
 
             scene.add(Self.makeCamera(for: device))
             scene.add(Self.makeLight(intensity: 4000, from: [-1, 1.5, 2]))
             scene.add(Self.makeLight(intensity: 1500, from: [1.5, -0.5, 1]))
+
+            // Building the model is asynchronous, so the frame may have arrived in
+            // the meantime. Changing state runs `update` again, which shows it.
+            self.isModelReady = true
         } update: { scene in
-            guard let model = scene.entities.first(where: { $0.name == Self.modelName }) else { return }
+            guard isModelReady, let model = scene.entities.first(where: { $0.name == Self.modelName }) else { return }
             model.orientation = orientation
             if let texture {
                 DeviceEntity.show(texture, on: model)
@@ -124,7 +132,7 @@ public struct DeviceMockup<Content: View>: View {
     /// Whether the content belongs to another platform than the one this runs on, so
     /// that rendering it here would give the wrong look.
     private var rendersOnAnotherPlatform: Bool {
-        if case .content = screen { device.platform != .current } else { false }
+        if case .content = screen { device.platform != Device.Platform.current } else { false }
     }
 
     private func capture() async {
