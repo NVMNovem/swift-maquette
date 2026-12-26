@@ -26,4 +26,8 @@ as its screen texture.
 
 ## Requirements
 
-iOS 18 or later, Swift 6.2.
+iOS 18 or macOS 15, or later. Swift 6.2.
+
+A view is rendered by the platform it runs on. Capture iOS screens in iOS (simulator,
+device or Xcode Previews) and Mac screens on macOS. To show an iOS screen in a Mac
+app, pass the captured image to `DeviceMockup(_:frame:)`.

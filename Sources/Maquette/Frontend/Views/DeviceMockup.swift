@@ -1,4 +1,3 @@
-#if canImport(UIKit)
 import RealityKit
 import SwiftUI
 
@@ -12,9 +11,14 @@ import SwiftUI
 /// }
 /// ```
 ///
-/// The content is rendered in real UIKit at the exact size of the device screen and
-/// then put on the model as a texture. It follows the color scheme of the
-/// environment, so `.preferredColorScheme(.dark)` works as it does on any view.
+/// The content is rendered by the platform it runs on, at the exact size of the device
+/// screen, and then put on the model as a texture: UIKit on iOS, AppKit on macOS. An
+/// iOS view therefore only looks like iOS when the mockup itself runs in iOS. To show
+/// an iOS screen on macOS, capture it in iOS and pass the image to
+/// ``init(_:frame:yaw:pitch:)``.
+///
+/// The content follows the color scheme of the environment, so
+/// `.preferredColorScheme(.dark)` works as it does on any view.
 ///
 /// The content is a still image: it isn't interactive and doesn't animate.
 public struct DeviceMockup<Content: View>: View {
@@ -22,7 +26,7 @@ public struct DeviceMockup<Content: View>: View {
     private let device: Device
     private let yaw: Angle
     private let pitch: Angle
-    private let content: Content
+    private let screen: Screen
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -44,12 +48,35 @@ public struct DeviceMockup<Content: View>: View {
         self.device = device
         self.yaw = yaw
         self.pitch = pitch
-        self.content = content()
+        self.screen = .content(content())
+    }
+
+    /// Shows a frame that was captured earlier, for example in a simulator.
+    ///
+    /// - Parameters:
+    ///   - device: The device to show.
+    ///   - frame: The image to show on the device screen, ideally at the pixel size
+    ///     of the screen.
+    ///   - yaw: The rotation of the device around its vertical axis.
+    ///   - pitch: The rotation of the device around its horizontal axis.
+    public init(
+        _ device: Device,
+        frame: CGImage,
+        yaw: Angle = .degrees(-25),
+        pitch: Angle = .degrees(8)
+    ) where Content == EmptyView {
+        self.device = device
+        self.yaw = yaw
+        self.pitch = pitch
+        self.screen = .frame(frame)
     }
 
     public var body: some View {
         RealityView { scene in
+            #if os(iOS)
+            // iOS defaults to the device camera; a mockup is never augmented reality.
             scene.camera = .virtual
+            #endif
 
             guard let model = try? await DeviceEntity.make(for: device) else { return }
             model.name = Self.modelName
@@ -69,7 +96,7 @@ public struct DeviceMockup<Content: View>: View {
                 DeviceEntity.show(texture, on: model)
             }
         }
-        .task(id: CaptureID(device: device, colorScheme: colorScheme, dynamicTypeSize: dynamicTypeSize, locale: locale)) {
+        .task(id: CaptureID(device: device, frame: screen.frameID, colorScheme: colorScheme, dynamicTypeSize: dynamicTypeSize, locale: locale)) {
             await capture()
         }
     }
@@ -80,18 +107,38 @@ public struct DeviceMockup<Content: View>: View {
     }
 
     private func capture() async {
-        // The hosted view lives in its own window, so the environment values that
-        // define a variant are passed on by hand.
-        let source = SwiftUIScreenSource(colorScheme: colorScheme) {
-            content
-                .environment(\.dynamicTypeSize, dynamicTypeSize)
-                .environment(\.locale, locale)
-        }
         do {
-            let frame = try await source.makeFrame(for: device)
+            let frame: CGImage
+            switch screen {
+            case .frame(let image):
+                frame = image
+            case .content(let content):
+                // The hosted view lives in its own window, so the environment values
+                // that define a variant are passed on by hand.
+                let source = SwiftUIScreenSource(colorScheme: colorScheme) {
+                    content
+                        .environment(\.dynamicTypeSize, dynamicTypeSize)
+                        .environment(\.locale, locale)
+                }
+                frame = try await source.makeFrame(for: device)
+            }
             texture = try await TextureResource(image: frame, options: .init(semantic: .color))
         } catch {
             // Leave the screen black; the model itself is still shown.
+        }
+    }
+}
+
+extension DeviceMockup {
+
+    /// What the screen of the device shows.
+    private enum Screen {
+        case content(Content)
+        case frame(CGImage)
+
+        /// Identifies a frame, so that a new one replaces the texture.
+        var frameID: ObjectIdentifier? {
+            if case .frame(let image) = self { ObjectIdentifier(image) } else { nil }
         }
     }
 }
@@ -121,6 +168,7 @@ extension DeviceMockup {
 /// Everything that requires a new capture when it changes.
 private struct CaptureID: Hashable {
     var device: Device
+    var frame: ObjectIdentifier?
     var colorScheme: ColorScheme
     var dynamicTypeSize: DynamicTypeSize
     var locale: Locale
@@ -164,5 +212,4 @@ private struct SampleScreen: View {
     // The same screen without the 3D model, to compare against.
     SampleScreen()
 }
-#endif
 #endif

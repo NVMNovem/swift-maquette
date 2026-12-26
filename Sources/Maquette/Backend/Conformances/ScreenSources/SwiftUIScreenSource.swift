@@ -1,13 +1,21 @@
-#if canImport(UIKit)
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
-/// Renders a SwiftUI view in real UIKit, at the exact size of a device screen.
+/// Renders a SwiftUI view with the platform's own UI framework, at the exact size of
+/// a device screen.
 ///
-/// The view is hosted in a `UIHostingController` inside its own window and captured
-/// with `drawHierarchy(in:afterScreenUpdates:)`. `ImageRenderer` is deliberately not
-/// used: it doesn't draw UIKit-backed views such as `List` and `NavigationStack`
-/// correctly.
+/// On iOS the view is hosted in a `UIHostingController` inside its own window and
+/// captured with `drawHierarchy(in:afterScreenUpdates:)`. On macOS it is hosted in an
+/// `NSHostingView` and captured with `cacheDisplay(in:to:)`. `ImageRenderer` is
+/// deliberately not used: it doesn't draw UIKit- and AppKit-backed views such as
+/// `List` and `NavigationStack` correctly.
+///
+/// The frame looks like the platform that rendered it. Capture iOS screens in iOS and
+/// Mac screens on macOS.
 @MainActor
 public struct SwiftUIScreenSource<Content: View>: ScreenSource {
 
@@ -21,6 +29,10 @@ public struct SwiftUIScreenSource<Content: View>: ScreenSource {
         self.content = content()
         self.colorScheme = colorScheme
     }
+}
+
+#if canImport(UIKit)
+extension SwiftUIScreenSource {
 
     public func makeFrame(for device: Device) async throws -> CGImage {
         let bounds = CGRect(origin: .zero, size: device.screenSize)
@@ -87,6 +99,65 @@ public struct SwiftUIScreenSource<Content: View>: ScreenSource {
             return UIWindow(windowScene: scene)
         }
         return UIWindow(frame: .zero)
+    }
+}
+#elseif canImport(AppKit)
+extension SwiftUIScreenSource {
+
+    public func makeFrame(for device: Device) async throws -> CGImage {
+        let bounds = CGRect(origin: .zero, size: device.screenSize)
+
+        let host = NSHostingView(rootView: content)
+        host.frame = bounds
+        switch colorScheme {
+        case .light: host.appearance = NSAppearance(named: .aqua)
+        case .dark: host.appearance = NSAppearance(named: .darkAqua)
+        default: break
+        }
+        let insets = device.safeAreaInsets
+        let isRightToLeft = host.userInterfaceLayoutDirection == .rightToLeft
+        host.additionalSafeAreaInsets = NSEdgeInsets(
+            top: insets.top,
+            left: isRightToLeft ? insets.trailing : insets.leading,
+            bottom: insets.bottom,
+            right: isRightToLeft ? insets.leading : insets.trailing
+        )
+
+        // A view only gets its appearance and draws its AppKit-backed children once
+        // it is in a window. The window is never ordered on screen.
+        let window = NSWindow(contentRect: bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+
+        // Give SwiftUI one turn of the run loop to commit its first render.
+        try await Task.sleep(for: .milliseconds(50))
+
+        // A bitmap with the pixel size of the device and the point size of the view,
+        // so that the capture has the scale of the device and not of this Mac's display.
+        let pixels = device.pixelSize
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(pixels.width),
+            pixelsHigh: Int(pixels.height),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            throw ScreenSourceError.captureFailed
+        }
+        bitmap.size = bounds.size
+        host.cacheDisplay(in: bounds, to: bitmap)
+
+        guard let frame = bitmap.cgImage else {
+            throw ScreenSourceError.captureFailed
+        }
+        return frame
     }
 }
 #endif
