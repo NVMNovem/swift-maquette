@@ -29,21 +29,6 @@ private struct SampleScreen: View {
     }
 }
 
-/// Whether the test process can capture a view.
-///
-/// On iOS `drawHierarchy` needs the render server, which only serves views in a
-/// window scene. A package test bundle runs in the bare `xctest` process without
-/// one, so the capture only works when the tests are hosted in an app. On macOS the
-/// capture draws in-process and needs no host app.
-@MainActor
-private var canCapture: Bool {
-    #if canImport(UIKit)
-    UIApplication.shared.connectedScenes.contains { $0 is UIWindowScene }
-    #else
-    true
-    #endif
-}
-
 @MainActor
 @Suite struct SwiftUIScreenSourceTests {
 
