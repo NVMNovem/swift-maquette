@@ -1,0 +1,26 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "This view has to be rendered on its own platform." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze view moet op haar eigen platform gerenderd worden."
+          }
+        }
+      }
+    },
+    "Run the mockup there, or pass a captured frame." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Draai de mockup daar, of geef een gecaptured frame mee."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

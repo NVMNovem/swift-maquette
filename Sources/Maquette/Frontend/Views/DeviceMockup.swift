@@ -11,11 +11,12 @@ import SwiftUI
 /// }
 /// ```
 ///
-/// The content is rendered by the platform it runs on, at the exact size of the device
-/// screen, and then put on the model as a texture: UIKit on iOS, AppKit on macOS. An
-/// iOS view therefore only looks like iOS when the mockup itself runs in iOS. To show
-/// an iOS screen on macOS, capture it in iOS and pass the image to
-/// ``init(_:frame:yaw:pitch:)``.
+/// The content is rendered by the platform the mockup runs on, at the exact size of
+/// the device screen, and then put on the model as a texture. That only gives a
+/// correct image on the platform of the device: an iOS view rendered on macOS would
+/// look like a Mac app. So when the two differ, the mockup doesn't render the content
+/// and shows a message instead. To show an iOS screen on macOS, capture it in iOS and
+/// pass the image to ``init(_:frame:yaw:pitch:)``.
 ///
 /// The content follows the color scheme of the environment, so
 /// `.preferredColorScheme(.dark)` works as it does on any view.
@@ -96,6 +97,20 @@ public struct DeviceMockup<Content: View>: View {
                 DeviceEntity.show(texture, on: model)
             }
         }
+        .overlay {
+            if rendersOnAnotherPlatform {
+                VStack(spacing: 4) {
+                    Text("This view has to be rendered on its own platform.", tableName: "DeviceMockup", bundle: .module)
+                        .font(.headline)
+                    Text("Run the mockup there, or pass a captured frame.", tableName: "DeviceMockup", bundle: .module)
+                        .font(.subheadline)
+                }
+                .multilineTextAlignment(.center)
+                .padding()
+                .background(.regularMaterial, in: .rect(cornerRadius: 12))
+                .padding()
+            }
+        }
         .task(id: CaptureID(device: device, frame: screen.frameID, colorScheme: colorScheme, dynamicTypeSize: dynamicTypeSize, locale: locale)) {
             await capture()
         }
@@ -106,7 +121,14 @@ public struct DeviceMockup<Content: View>: View {
             * simd_quatf(angle: Float(yaw.radians), axis: [0, 1, 0])
     }
 
+    /// Whether the content belongs to another platform than the one this runs on, so
+    /// that rendering it here would give the wrong look.
+    private var rendersOnAnotherPlatform: Bool {
+        if case .content = screen { device.platform != .current } else { false }
+    }
+
     private func capture() async {
+        guard !rendersOnAnotherPlatform else { return }
         do {
             let frame: CGImage
             switch screen {

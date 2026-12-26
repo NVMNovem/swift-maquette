@@ -9,6 +9,10 @@ public struct Device: Hashable, Sendable {
     /// A human-readable name, such as "iPhone 17 Pro".
     public var name: String
 
+    /// The platform that the device runs. A view only looks right when it is
+    /// rendered on this platform.
+    public var platform: Platform
+
     /// The size of the screen in points, in portrait.
     public var screenSize: CGSize
 
@@ -30,6 +34,7 @@ public struct Device: Hashable, Sendable {
 
     public init(
         name: String,
+        platform: Platform,
         screenSize: CGSize,
         scale: CGFloat,
         screenCornerRadius: CGFloat,
@@ -38,6 +43,7 @@ public struct Device: Hashable, Sendable {
         bezelWidth: Double
     ) {
         self.name = name
+        self.platform = platform
         self.screenSize = screenSize
         self.scale = scale
         self.screenCornerRadius = screenCornerRadius
@@ -59,6 +65,23 @@ public struct Device: Hashable, Sendable {
 }
 
 extension Device {
+
+    /// The platform that a device runs.
+    public enum Platform: Hashable, Sendable {
+        case iOS
+        case macOS
+
+        /// The platform that this code is running on, or `nil` on any other platform.
+        public static var current: Platform? {
+            #if os(iOS)
+            .iOS
+            #elseif os(macOS)
+            .macOS
+            #else
+            nil
+            #endif
+        }
+    }
 
     /// The safe area of a screen, in points.
     public struct SafeAreaInsets: Hashable, Sendable {
@@ -98,6 +121,7 @@ extension Device {
     /// proof of concept and still have to be checked against a real device.
     public static let iPhone17Pro = Device(
         name: "iPhone 17 Pro",
+        platform: .iOS,
         screenSize: CGSize(width: 402, height: 874),
         scale: 3,
         screenCornerRadius: 62,

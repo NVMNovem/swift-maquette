@@ -8,6 +8,10 @@ import Testing
         #expect(Device.iPhone17Pro.pixelSize == CGSize(width: 1206, height: 2622))
     }
 
+    @Test func iPhone17ProRunsIOS() {
+        #expect(Device.iPhone17Pro.platform == .iOS)
+    }
+
     @Test func screenFitsInsideBody() {
         let device = Device.iPhone17Pro
         let screen = device.physicalScreenSize
