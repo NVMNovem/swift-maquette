@@ -87,7 +87,6 @@ extension SwiftUIScreenSource {
         let clock = ContinuousClock()
         let interval = animation.frameInterval * slowdown
 
-        let start = clock.now
         let session = try CaptureSession(
             content: content.transaction { transaction in
                 transaction.animation = transaction.animation?.speed(1 / slowdown)
@@ -98,9 +97,15 @@ extension SwiftUIScreenSource {
         defer { session.close() }
         try await Task.sleep(for: Self.settleTime)
 
+        // The frames are timed from here and not from before the view was hosted:
+        // setting up the window takes longer than a frame, and that time would put
+        // every frame behind, so that the last one misses the end of the animation.
+        // The animation is already on its way for the settle time, which is about
+        // how far a capture lags behind the screen.
+        let start = clock.now
         for index in 0..<animation.frameCount {
             let due = start + interval * index
-            // The first frame is always a little late: the view has to appear first.
+            // The first frame is always a little late: it waits for pending updates.
             if index > 0, clock.now > due + interval / 2 {
                 return false
             }

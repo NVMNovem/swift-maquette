@@ -54,10 +54,14 @@ private struct SlidingSquare: View {
 
     /// The frames have to show the animation on its way, at the pace of the
     /// recording and not of the clock: halfway the frames the square is halfway.
+    ///
+    /// At 20 frames per second a frame lasts less than the capture budget, so the
+    /// recording really runs in slow motion. At the real pace the square lags a few
+    /// hundredths of a second behind on macOS and stops short of the end.
     @Test(.enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture })
     func recordsAnAnimationInSlowMotion() async throws {
         let device = Device.currentPlatformSample
-        let animation = MaquetteAnimation(duration: .seconds(1), framesPerSecond: 4)
+        let animation = MaquetteAnimation(duration: .seconds(1), framesPerSecond: 20)
         let source = SwiftUIScreenSource(colorScheme: .light) { SlidingSquare() }
         var positions: [Int: Int] = [:]
 
@@ -68,10 +72,10 @@ private struct SlidingSquare: View {
             positions[index] = try #require(Pixels(frame)).firstRedPixel(inRow: 20)
         }
 
-        #expect(positions.count == 5)
+        #expect(positions.count == 21)
         let start = try #require(positions[0])
-        let middle = try #require(positions[2])
-        let end = try #require(positions[4])
+        let middle = try #require(positions[10])
+        let end = try #require(positions[20])
         print("Maquette animation positions: \(positions.sorted { $0.key < $1.key }.map(\.value))")
         #expect(start < 40)
         #expect((120...200).contains(middle))
