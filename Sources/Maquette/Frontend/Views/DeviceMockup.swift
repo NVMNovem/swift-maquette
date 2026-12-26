@@ -81,37 +81,37 @@ public struct DeviceMockup<Content: View>: View {
         let isModelReady = isModelReady
 
         GeometryReader { proxy in
-        let size = proxy.size
-        RealityView { scene in
-            #if os(iOS)
-            // iOS defaults to the device camera; a mockup is never augmented reality.
-            scene.camera = .virtual
-            #endif
+            let size = proxy.size
+            RealityView { scene in
+                #if os(iOS)
+                // iOS defaults to the device camera; a mockup is never augmented reality.
+                scene.camera = .virtual
+                #endif
 
-            guard let model = try? await DeviceEntity.make(for: device) else { return }
-            model.name = Self.modelName
-            model.orientation = orientation
-            scene.add(model)
+                guard let model = try? await DeviceEntity.make(for: device) else { return }
+                model.name = Self.modelName
+                model.orientation = orientation
+                scene.add(model)
 
-            let camera = Self.makeCamera()
-            Self.frame(model, with: camera, in: size, for: device)
-            scene.add(camera)
-            scene.add(Self.makeLight(intensity: 4000, from: [-1, 1.5, 2]))
-            scene.add(Self.makeLight(intensity: 1500, from: [1.5, -0.5, 1]))
-
-            // Building the model is asynchronous, so the frame may have arrived in
-            // the meantime. Changing state runs `update` again, which shows it.
-            self.isModelReady = true
-        } update: { scene in
-            guard isModelReady, let model = scene.entities.first(where: { $0.name == Self.modelName }) else { return }
-            model.orientation = orientation
-            if let camera = scene.entities.first(where: { $0.name == Self.cameraName }) {
+                let camera = Self.makeCamera()
                 Self.frame(model, with: camera, in: size, for: device)
+                scene.add(camera)
+                scene.add(Self.makeLight(intensity: 4000, from: [-1, 1.5, 2]))
+                scene.add(Self.makeLight(intensity: 1500, from: [1.5, -0.5, 1]))
+
+                // Building the model is asynchronous, so the frame may have arrived in
+                // the meantime. Changing state runs `update` again, which shows it.
+                self.isModelReady = true
+            } update: { scene in
+                guard isModelReady, let model = scene.entities.first(where: { $0.name == Self.modelName }) else { return }
+                model.orientation = orientation
+                if let camera = scene.entities.first(where: { $0.name == Self.cameraName }) {
+                    Self.frame(model, with: camera, in: size, for: device)
+                }
+                if let texture {
+                    DeviceEntity.show(texture, on: model)
+                }
             }
-            if let texture {
-                DeviceEntity.show(texture, on: model)
-            }
-        }
         }
         .overlay {
             if rendersOnAnotherPlatform {
