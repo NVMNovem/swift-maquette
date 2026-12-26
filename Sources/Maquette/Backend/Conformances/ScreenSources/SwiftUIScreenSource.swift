@@ -11,8 +11,8 @@ import AppKit
 /// On iOS the view is hosted in a `UIHostingController` inside its own window and
 /// captured with `drawHierarchy(in:afterScreenUpdates:)`. On macOS it is hosted in an
 /// `NSHostingView` and captured with `cacheDisplay(in:to:)`. `ImageRenderer` is
-/// deliberately not used: it doesn't draw UIKit- and AppKit-backed views such as
-/// `List` and `NavigationStack` correctly.
+/// deliberately not used: it doesn't correctly draw the views that SwiftUI builds on
+/// UIKit or AppKit internally, such as `List` and `NavigationStack`.
 ///
 /// The frame looks like the platform that rendered it. Capture iOS screens in iOS and
 /// Mac screens on macOS.

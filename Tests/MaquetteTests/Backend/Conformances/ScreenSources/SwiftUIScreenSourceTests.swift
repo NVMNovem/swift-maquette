@@ -9,8 +9,8 @@ import UIKit
 #endif
 @testable import Maquette
 
-/// A screen with UIKit- and AppKit-backed views, which `ImageRenderer` doesn't draw
-/// correctly.
+/// A screen with `NavigationStack` and `List`. SwiftUI builds those on UIKit or AppKit
+/// internally, and `ImageRenderer` doesn't draw such views correctly.
 private struct SampleScreen: View {
     var body: some View {
         NavigationStack {

@@ -175,8 +175,9 @@ private struct CaptureID: Hashable {
 }
 
 #if DEBUG
-/// A static screen with UIKit-backed views (`NavigationStack`, `List`), to check that
-/// the capture draws them correctly.
+/// A static sample screen. Any SwiftUI view works on a mockup. This one uses
+/// `NavigationStack` and `List` on purpose: SwiftUI builds those on UIKit or AppKit
+/// internally, which makes them the hardest views to capture correctly.
 private struct SampleScreen: View {
     var body: some View {
         NavigationStack {
@@ -211,5 +212,34 @@ private struct SampleScreen: View {
 #Preview("Flat capture") {
     // The same screen without the 3D model, to compare against.
     SampleScreen()
+}
+
+#Preview("Fixed frame, no capture") {
+    // Only the 3D model with a generated image on its screen. When this one works
+    // and the previews above don't, the problem is in the capture.
+    if let frame = makeSampleFrame(for: .iPhone17Pro) {
+        DeviceMockup(.iPhone17Pro, frame: frame)
+    }
+}
+
+/// A two-colour image at the pixel size of the screen of `device`.
+private func makeSampleFrame(for device: Device) -> CGImage? {
+    let width = Int(device.pixelSize.width)
+    let height = Int(device.pixelSize.height)
+    guard let context = CGContext(
+        data: nil,
+        width: width,
+        height: height,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else { return nil }
+    context.setFillColor(red: 0.10, green: 0.45, blue: 0.90, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    // Core Graphics has its origin at the bottom, so this is the top third.
+    context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+    context.fill(CGRect(x: 0, y: height * 2 / 3, width: width, height: height / 3))
+    return context.makeImage()
 }
 #endif
