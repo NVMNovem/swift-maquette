@@ -1,7 +1,5 @@
-#if canImport(UIKit)
 import RealityKit
 import SwiftUI
-import UIKit
 
 /// Builds the 3D model of a device.
 ///
@@ -38,7 +36,7 @@ enum DeviceEntity {
         extrusion.chamferRadius = Float(depth * 0.25)
         let bodyMesh = try await MeshResource(extruding: outline, extrusionOptions: extrusion)
         let bodyMaterial = SimpleMaterial(
-            color: UIColor(red: 0.55, green: 0.53, blue: 0.50, alpha: 1),
+            color: SimpleMaterial.Color(red: 0.55, green: 0.53, blue: 0.50, alpha: 1),
             roughness: 0.45,
             isMetallic: false
         )
@@ -65,9 +63,10 @@ enum DeviceEntity {
     static func show(_ texture: TextureResource, on device: Entity) {
         guard let screen = device.findEntity(named: screenName) as? ModelEntity else { return }
         // Unlit: a screen emits its own light and mustn't react to the scene lighting.
-        var material = UnlitMaterial()
+        // Without the tone map, so that the colours of the frame arrive unchanged;
+        // with it, white is shown as light grey.
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = .init(tint: .white, texture: .init(texture))
         screen.model?.materials = [material]
     }
 }
-#endif
