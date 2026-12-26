@@ -42,30 +42,33 @@ extension SwiftUIScreenSource {
 
         // Give SwiftUI one turn of the run loop to commit its first render.
         try await Task.sleep(for: Self.settleTime)
-        return try session.capture()
+        return try session.capture(afterScreenUpdates: true)
     }
 
     /// Records the view from the moment it appears.
     ///
     /// The animations of the view run slower by ``MaquetteAnimation/slowdown`` and
     /// the frames are captured that much further apart, so the sequence plays at the
-    /// normal speed. This slows down what SwiftUI animates through a transaction:
-    /// `withAnimation`, and the views that build on it. It doesn't slow down what
-    /// follows the clock itself, such as `TimelineView`, a timer or `Task.sleep`.
+    /// normal speed. This only slows down what SwiftUI animates through
+    /// `withAnimation`. A navigation transition, an implicit `.animation(_:value:)`,
+    /// a `TimelineView`, a timer and `Task.sleep` keep their own pace: record those
+    /// with a slowdown of 1.
     ///
-    /// When a capture comes too late for its frame, the recording starts again with
-    /// a new view at twice the slowdown.
+    /// When a capture comes too late for its frame and the slowdown was left to
+    /// Maquette, the recording starts again with a new view, twice as slow.
     public func makeFrames(
         for device: Device,
         animation: MaquetteAnimation,
         receive: @MainActor (CGImage, Int) async throws -> Void
     ) async throws {
         var slowdown = animation.initialSlowdown
-        for attempt in 1...Self.recordingAttempts {
+        // A slowdown that was asked for is part of how the recording looks.
+        let attempts = animation.slowdown == nil ? Self.recordingAttempts : 1
+        for attempt in 1...attempts {
             if try await record(animation, on: device, slowdown: slowdown, receive: receive) {
                 return
             }
-            if attempt < Self.recordingAttempts {
+            if attempt < attempts {
                 slowdown *= 2
             }
         }
@@ -102,7 +105,9 @@ extension SwiftUIScreenSource {
                 return false
             }
             try await clock.sleep(until: due)
-            try await receive(try session.capture(), index)
+            // Only the first capture waits for pending updates: waiting disturbs an
+            // animation that is running, and the capture shows it on its way anyway.
+            try await receive(try session.capture(afterScreenUpdates: index == 0), index)
         }
         return true
     }
@@ -162,10 +167,10 @@ private final class CaptureSession {
         format.preferredRange = .standard
     }
 
-    func capture() throws -> CGImage {
+    func capture(afterScreenUpdates: Bool) throws -> CGImage {
         var didDraw = false
         let image = UIGraphicsImageRenderer(size: bounds.size, format: format).image { _ in
-            didDraw = host.view.drawHierarchy(in: bounds, afterScreenUpdates: true)
+            didDraw = host.view.drawHierarchy(in: bounds, afterScreenUpdates: afterScreenUpdates)
         }
         guard didDraw, let frame = image.cgImage else {
             throw ScreenSourceError.captureFailed
@@ -228,7 +233,9 @@ private final class CaptureSession {
         host.layoutSubtreeIfNeeded()
     }
 
-    func capture() throws -> CGImage {
+    /// - Parameter afterScreenUpdates: Not used on macOS, where a capture always
+    ///   draws the view as it is now.
+    func capture(afterScreenUpdates: Bool) throws -> CGImage {
         // A bitmap with the pixel size of the device and the point size of the view,
         // so that the capture has the scale of the device and not of this Mac's display.
         guard let bitmap = NSBitmapImageRep(

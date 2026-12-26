@@ -12,10 +12,19 @@ import Foundation
 /// The recording starts when the view appears, so start the animation there, for
 /// example in `onAppear`.
 ///
-/// Capturing a screen takes longer than one frame lasts. The animations therefore run
-/// in slow motion while they are recorded, and the frames are captured that much
-/// further apart. Played back at ``framesPerSecond``, the sequence runs at the normal
-/// speed.
+/// Capturing a screen takes longer than one frame lasts. By default the animations
+/// therefore run in slow motion while they are recorded, and the frames are captured
+/// that much further apart. Played back at ``framesPerSecond``, the sequence runs at
+/// the normal speed.
+///
+/// Slow motion only reaches what SwiftUI animates through `withAnimation`. A
+/// navigation transition, an implicit `.animation(_:value:)`, a `TimelineView` and a
+/// timer keep their own pace and would play too fast. Record those at the real pace,
+/// with fewer frames per second:
+///
+/// ```swift
+/// MaquetteAnimation(duration: .seconds(2), framesPerSecond: 12, slowdown: 1)
+/// ```
 public struct MaquetteAnimation: Hashable, Sendable {
 
     /// The length of the recording, at the normal speed of the animation.
@@ -25,9 +34,11 @@ public struct MaquetteAnimation: Hashable, Sendable {
     public var framesPerSecond: Int
 
     /// How many times slower than normal the animations run while they are recorded,
-    /// or `nil` to pick a value that fits ``framesPerSecond``.
+    /// or `nil` to pick a value that fits ``framesPerSecond``. A value of 1 records
+    /// at the real pace.
     ///
-    /// When a recording still can't keep up, it starts again at twice this value.
+    /// With `nil`, a recording that can't keep up starts again twice as slow. With a
+    /// value, it fails instead.
     public var slowdown: Double?
 
     public init(duration: Duration, framesPerSecond: Int = 30, slowdown: Double? = nil) {
@@ -52,9 +63,10 @@ public struct MaquetteAnimation: Hashable, Sendable {
         Double(index) / Double(framesPerSecond)
     }
 
-    /// The time that capturing one frame and handing it on is given. With the default
-    /// ``slowdown``, two frames are captured this far apart.
-    static let captureBudget: Duration = .milliseconds(500)
+    /// The time that capturing one frame is given. With the default ``slowdown``, two
+    /// frames are captured this far apart. A capture of an iPhone screen took about
+    /// 36 ms in the simulator on an M1 Pro.
+    static let captureBudget: Duration = .milliseconds(150)
 
     /// The value of ``slowdown`` to start a recording with.
     var initialSlowdown: Double {

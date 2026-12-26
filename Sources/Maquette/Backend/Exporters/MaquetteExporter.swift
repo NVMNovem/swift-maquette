@@ -140,12 +140,30 @@ extension MaquetteExporter {
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 
+        // The files are written while the recording goes on, a few at a time: waiting
+        // for every file would hold up a recording at the real pace, and keeping every
+        // frame in memory would take too much of it.
         var lastFrame: CGImage?
-        try await definition.makeFrames(for: variant, animation: animation) { image, index in
-            let url = directory.appending(path: framePath(index: index, in: folderPath), directoryHint: .notDirectory)
-            try await write(image, to: url)
-            lastFrame = image
+        var writes: [Task<Void, any Error>] = []
+        do {
+            try await definition.makeFrames(for: variant, animation: animation) { image, index in
+                if index == 0 {
+                    // The recording started again: don't write the same files twice at once.
+                    for write in writes { try await write.value }
+                    writes.removeAll()
+                }
+                if writes.count >= maximumPendingWrites {
+                    try await writes.removeFirst().value
+                }
+                let url = directory.appending(path: framePath(index: index, in: folderPath), directoryHint: .notDirectory)
+                writes.append(Task.detached { try image.writePNG(to: url) })
+                lastFrame = image
+            }
+        } catch {
+            for write in writes { _ = try? await write.value }
+            throw error
         }
+        for write in writes { try await write.value }
         guard let lastFrame else {
             throw ScreenSourceError.captureFailed
         }
@@ -167,8 +185,10 @@ extension MaquetteExporter {
         return (sequence, lastFrame)
     }
 
-    /// Writes a PNG file away from the main actor, so that an animation that is
-    /// being recorded keeps running meanwhile.
+    /// The number of frames of an animation that may be waiting to be written.
+    private static var maximumPendingWrites: Int { 8 }
+
+    /// Writes a PNG file away from the main actor.
     private static func write(_ image: CGImage, to url: URL) async throws {
         try await Task.detached {
             try image.writePNG(to: url)

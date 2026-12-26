@@ -74,6 +74,82 @@ Maquettes/
 - The screens are found at run time. To keep an explicit list instead, create
   `MaquetteDefinition` values and pass them to `MaquetteExporter(definitions:)`.
 
+## Recording animations
+
+Pass an animation to `#Maquette` to record the screen over time, from the moment the
+view appears:
+
+```swift
+#Maquette("Welcome", device: .iPhone17Pro, animation: MaquetteAnimation(duration: .seconds(2))) {
+    WelcomeView() // starts its animation in onAppear
+}
+```
+
+The export gets a folder of numbered frames, 30 per second unless you ask otherwise,
+and the last frame as a still:
+
+```text
+Maquettes/
+└── Welcome/
+    ├── iphone-17-pro_light_large_nl.png
+    └── iphone-17-pro_light_large_nl/
+        ├── 0001.png
+        ├── 0002.png
+        └── …
+```
+
+- A capture takes longer than a frame lasts, so the animations run in slow motion
+  while they are recorded. The frames play back at the normal speed.
+- Slow motion only reaches what SwiftUI animates through `withAnimation`. A
+  navigation transition, an implicit `.animation(_:value:)`, a `TimelineView` and a
+  timer keep their own pace. Record those at the real pace with fewer frames per
+  second: `MaquetteAnimation(duration: .seconds(2), framesPerSecond: 12, slowdown: 1)`.
+
+## Recording flows
+
+A flow is a screen that changes because something is tapped or scrolled. Record it
+from a UI test with `MaquetteFlows`, a second library in this package. Add it to the
+UI test target only:
+
+```swift
+import Maquette
+import MaquetteFlows
+import XCTest
+
+final class LoginFlowTests: XCTestCase {
+
+    @MainActor func testLogin() throws {
+        let app = XCUIApplication()
+        let flow = try MaquetteFlow("Login", device: .iPhone17Pro)
+        flow.launch(app)
+
+        try flow.capture("Start")
+        app.buttons["Log in"].tap()
+        try flow.record(for: .seconds(1))
+        app.swipeUp()
+        try flow.capture("Scrolled")
+
+        try flow.finish()
+    }
+}
+```
+
+- The frames are screenshots of the simulator, status bar included, so run the test
+  on the device that the flow is for. A screenshot of another size is refused.
+- `launch(_:)` starts the app in the variant of the flow: appearance, Dynamic Type
+  size and locale.
+- The flow lands in the same folder as the other frames, under
+  `Login/flow_iphone-17-pro_light_large_en_US/`, and in the same `manifest.json`.
+- A screenshot takes a few tenths of a second. `record(for:)` gives a handful of
+  frames per second, each with the moment it was taken.
+
+## The manifest
+
+`manifest.json` lists the stills under `frames` and the animations and flows under
+`sequences`. Every sequence has a `kind` (`animation` or `flow`), the same device and
+variant fields as a still, and its `frames` with a `path`, a `time` in seconds and,
+for a named step of a flow, a `label`. An animation also has `framesPerSecond`.
+
 ## How it works
 
 - The view is hosted in a `UIHostingController` at the exact screen size and captured
@@ -81,6 +157,8 @@ Maquettes/
   render as they do on a device.
 - `DeviceMockup` puts the frame on the screen mesh of a generated device body in a
   `RealityView`.
+- An animation is recorded from one hosted view that stays in its window, with
+  `Animation.speed(_:)` set through the root transaction for slow motion.
 - `#Maquette` expands to a subclass of `MaquetteProvider`, and `MaquetteRegistry` finds
   those subclasses through the Objective-C runtime.
 - Only public API is used.
