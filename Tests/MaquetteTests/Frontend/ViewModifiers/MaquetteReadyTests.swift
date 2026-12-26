@@ -22,6 +22,40 @@ private struct LoadingScreen: View {
     }
 }
 
+/// The loading screen inside the containers that host their content in a view
+/// controller of their own, where the modifier reports later than at the root.
+private struct ContainedLoadingScreen: View {
+
+    enum Container: CaseIterable {
+        case navigationStack
+        case tabView
+        case navigationStackInTabView
+    }
+
+    let container: Container
+
+    var body: some View {
+        switch container {
+        case .navigationStack:
+            NavigationStack { screen }
+        case .tabView:
+            TabView {
+                screen.tabItem { Text("First") }
+                Text("Second").tabItem { Text("Second") }
+            }
+        case .navigationStackInTabView:
+            TabView {
+                NavigationStack { screen }.tabItem { Text("First") }
+                Text("Second").tabItem { Text("Second") }
+            }
+        }
+    }
+
+    private var screen: some View {
+        LoadingScreen(loadingTime: .milliseconds(400))
+    }
+}
+
 @MainActor
 @Suite struct MaquetteReadyTests {
 
@@ -34,6 +68,22 @@ private struct LoadingScreen: View {
         let frame = try await source.makeFrame(for: .currentPlatformSample)
 
         #expect(try #require(Pixels(frame)).firstRedPixel(inRow: 20) == 0)
+    }
+
+    @Test(
+        .enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture },
+        arguments: ContainedLoadingScreen.Container.allCases
+    )
+    fileprivate func waitsForAViewInsideAContainer(_ container: ContainedLoadingScreen.Container) async throws {
+        let source = SwiftUIScreenSource(colorScheme: .light) {
+            ContainedLoadingScreen(container: container)
+        }
+
+        let frame = try await source.makeFrame(for: .currentPlatformSample)
+
+        // The middle row, clear of the bars of the container.
+        let pixels = try #require(Pixels(frame))
+        #expect(pixels.firstRedPixel(inRow: pixels.height / 2) != nil)
     }
 
     @Test(.enabled("Needs a host app on iOS: drawHierarchy fails without a window scene") { await canCapture })
