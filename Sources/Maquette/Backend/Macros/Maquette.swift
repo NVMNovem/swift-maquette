@@ -18,10 +18,11 @@ import SwiftUI
 /// initializer parameter. Nothing can be tapped before the frame is captured.
 ///
 /// The frame is captured as soon as the view has appeared. For content that loads
-/// after that, mark the view with `maquetteReady(_:)`, or pass a delay:
+/// after that, say when the screen is ready. See ``MaquetteReadiness`` for what it
+/// can wait for:
 ///
 /// ```swift
-/// #Maquette("Home", device: .iPhone17Pro, delay: .seconds(2)) {
+/// #Maquette("Home", device: .iPhone17Pro, ready: .when { !ProductStore.shared.products.isEmpty }) {
 ///     HomeView()
 /// }
 /// ```
@@ -45,9 +46,10 @@ import SwiftUI
 ///   - dynamicTypeSizes: The Dynamic Type sizes to render.
 ///   - locales: The locales to render. Leave this empty to render once, in the locale
 ///     the process runs in.
+///   - ready: When the screen shows what has to be captured.
 ///   - delay: How long to wait before the capture, or before the recording of an
-///     animation starts. The time counts from when the view has appeared and every
-///     `maquetteReady(_:)` in it says that it is ready.
+///     animation starts. The time counts from when the view has appeared and is
+///     ready.
 ///   - animation: How the screen is recorded over time, or `nil` for a still.
 ///   - content: The view to show on the device screen.
 @freestanding(declaration)
@@ -57,6 +59,7 @@ public macro Maquette<Content: View>(
     colorSchemes: [ColorScheme] = [.light],
     dynamicTypeSizes: [DynamicTypeSize] = [.large],
     locales: [Locale] = [],
+    ready: MaquetteReadiness = .immediately,
     delay: Duration = .zero,
     animation: MaquetteAnimation? = nil,
     @ViewBuilder content: @escaping @MainActor () -> Content

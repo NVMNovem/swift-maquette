@@ -107,24 +107,61 @@ struct HomeView: View {
 ## Waiting for content
 
 A still is captured as soon as the view has appeared. Content that loads after that,
-such as products from a server, would be missing. Tell Maquette when the view shows
-what you want:
+such as products from a server, would be missing. Say with `ready:` when the screen
+shows what you want. The view itself doesn't change:
+
+```swift
+#Maquette("Products", device: .iPhone17Pro, ready: .when { !ProductStore.shared.products.isEmpty }) {
+    ProductsView()
+}
+```
+
+A `MaquetteReadiness` can wait for four things:
+
+| Readiness | Ready once |
+| --- | --- |
+| `.when { condition }` | The condition holds. Maquette keeps checking it on the main actor. |
+| `.when { environment in condition }` | The same, for state that is reached through the environment. |
+| `.after { try await work() }` | The asynchronous work has finished. |
+| `.settled`, `.settled(for:)` | The screen didn't change for half a second, or for the duration you pass. |
+
+Give a readiness that several screens share a name, and combine them in an array.
+Maquette waits for each in order. This waits for the products, and then for their
+images to stop coming in:
+
+```swift
+extension MaquetteReadiness {
+    static let productsLoaded = MaquetteReadiness.when { !ProductStore.shared.products.isEmpty }
+}
+
+#Maquette("Home", device: .iPhone17Pro, ready: [.productsLoaded, .settled]) {
+    HomeView()
+}
+```
+
+- A condition on the environment gets the environment that the content of the
+  maquette is placed in. It doesn't see what the content sets on its own subviews.
+- `.settled` compares captures of the screen. A screen that keeps moving, such as one
+  with a spinner, never settles. A screen that stands still while it loads settles
+  too early, so wait for the content first.
+- Maquette gives up after 30 seconds, and the export fails with
+  `ScreenSourceError.notReady`. A screen that never loads doesn't end up as an empty
+  frame that way.
+
+A view can also say it itself, with `maquetteReady(_:)`. Use it when only the view
+knows that it is loading:
 
 ```swift
 ProductList(products)
     .maquetteReady(!products.isEmpty)
 ```
 
-- Put the modifier on a view that is there from the start, not on the content that
-  appears once loading is done. Several views can use it: Maquette waits for all of
-  them.
-- Maquette gives up after 30 seconds, and the export fails with
-  `ScreenSourceError.notReady`. A screen that never loads doesn't end up as an empty
-  frame that way.
-- Outside Maquette the modifier does nothing, so it can stay in the app.
+Put the modifier on a view that is there from the start, not on the content that
+appears once loading is done. Outside Maquette it does nothing, so it can stay in the
+app.
 
-To wait without changing the view, pass a delay. It counts from when the view has
-appeared and is ready:
+For a fixed wait, pass a delay. It counts from when the view has appeared and is
+ready:
 
 ```swift
 #Maquette("Home", device: .iPhone17Pro, delay: .seconds(2)) {
@@ -132,8 +169,11 @@ appeared and is ready:
 }
 ```
 
-With an animation, the recording starts once the view is ready and the delay has
+With an animation, the recording starts once the screen is ready and the delay has
 passed.
+
+The package has DocC documentation. In Xcode, choose Product > Build Documentation
+and open the article "Waiting for content" for more.
 
 ## Exporting to PNG
 

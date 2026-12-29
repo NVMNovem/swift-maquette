@@ -54,4 +54,28 @@ import Testing
             try await manager.waitUntilReady(timeout: .milliseconds(100))
         }
     }
+
+    @Test func hasNoEnvironmentBeforeTheViewRendered() {
+        #expect(ReadinessManager().environment == nil)
+    }
+
+    @Test func returnsOnceAConditionHolds() async throws {
+        let manager = ReadinessManager()
+        var calls = 0
+
+        try await manager.wait(until: ContinuousClock.now + .seconds(5), timeout: .seconds(5)) {
+            calls += 1
+            return calls == 3
+        }
+
+        #expect(calls == 3)
+    }
+
+    @Test func throwsWhenTheDeadlinePasses() async {
+        let manager = ReadinessManager()
+
+        await #expect(throws: ScreenSourceError.notReady(timeout: .seconds(9))) {
+            try await manager.wait(until: ContinuousClock.now + .milliseconds(100), timeout: .seconds(9)) { false }
+        }
+    }
 }
