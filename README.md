@@ -13,6 +13,55 @@ import Maquette
 }
 ```
 
+## Installation
+
+### [Swift Package Manager](https://swift.org/package-manager/)
+
+To use Maquette in a Swift package, add it to the dependencies in your `Package.swift`
+file and to the target that uses it:
+
+```swift
+// swift-tools-version: 6.2
+
+import PackageDescription
+
+let package = Package(
+    name: "YOUR_PROJECT_NAME",
+    platforms: [
+        .iOS(.v18),
+        .macOS(.v15),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/NVMNovem/swift-maquette", from: "0.0.1"),
+    ],
+    targets: [
+        .target(
+            name: "YOUR_TARGET_NAME",
+            dependencies: [
+                .product(name: "Maquette", package: "swift-maquette"),
+            ]
+        ),
+    ]
+)
+```
+
+A package that also supports other platforms can limit the product to the ones that
+Maquette runs on:
+
+```swift
+.product(name: "Maquette", package: "swift-maquette", condition: .when(platforms: [.iOS, .macOS]))
+```
+
+### Xcode
+
+In an Xcode project, choose File > Add Package Dependencies…, paste
+`https://github.com/NVMNovem/swift-maquette` in the search field and add the `Maquette`
+library to your app target. Add `MaquetteFlows` to a UI test target only, and only when
+you record flows.
+
+Maquette contains a macro, so Xcode asks you to trust the package the first time you
+build.
+
 ## Registering screens
 
 `#Maquette` registers a screen with a name, a device and the variants to render. Write
