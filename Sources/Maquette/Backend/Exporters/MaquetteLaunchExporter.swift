@@ -23,7 +23,7 @@ final class MaquetteLaunchExporter: NSObject {
         Task { @MainActor in
             do {
                 try await waitForWindowScene(timeout: sceneTimeout)
-                let manifest = try await MaquetteExporter().export()
+                let manifest = try await MaquetteExporter(locale: exportLocale).export()
                 let directory = MaquetteExporter.defaultDirectory.path(percentEncoded: false)
                 print("Maquette export finished: \(manifest.frames.count) frames in \(directory)")
                 exit(EXIT_SUCCESS)
@@ -32,6 +32,17 @@ final class MaquetteLaunchExporter: NSObject {
                 exit(EXIT_FAILURE)
             }
         }
+    }
+
+    /// The language to limit the export to, from
+    /// ``MaquetteExporter/exportLocaleVariable``, or `nil` to export every variant.
+    static var exportLocale: Locale? {
+        locale(from: ProcessInfo.processInfo.environment[MaquetteExporter.exportLocaleVariable])
+    }
+
+    static func locale(from value: String?) -> Locale? {
+        guard let value, !value.isEmpty else { return nil }
+        return Locale(identifier: value)
     }
 
     /// Waits until the app has a window scene. On iOS a view can only be captured in

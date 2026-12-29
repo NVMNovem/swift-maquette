@@ -88,6 +88,54 @@ import Testing
         #expect(manifest.sequences.last == flow)
     }
 
+    @Test func exportsOnlyTheVariantsInTheLanguageOfTheExporter() async throws {
+        let directory = Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let definition = Self.stillDefinition(locales: ["nl", "en_BE", "fr"])
+
+        let manifest = try await MaquetteExporter(definitions: [definition], locale: Locale(identifier: "en"))
+            .export(to: directory)
+
+        #expect(manifest.frames.map(\.locale) == ["en_BE"])
+        #expect(manifest.sequences.map(\.locale) == ["en_BE"])
+    }
+
+    @Test func alwaysExportsAVariantThatFollowsTheProcess() async throws {
+        let directory = Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let definition = Self.stillDefinition(locales: [nil])
+
+        let manifest = try await MaquetteExporter(definitions: [definition], locale: Locale(identifier: "ja"))
+            .export(to: directory)
+
+        #expect(manifest.frames.map(\.locale) == [Locale.current.identifier])
+    }
+
+    @Test func addsAnExportOfOneLanguageToTheOthers() async throws {
+        let directory = Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let definition = Self.stillDefinition(locales: ["nl", "en"])
+
+        for language in ["nl", "en", "en"] {
+            try await MaquetteExporter(definitions: [definition], locale: Locale(identifier: language))
+                .export(to: directory)
+        }
+
+        let manifest = try #require(try MaquetteManifest.read(from: directory))
+        #expect(manifest.frames.map(\.locale) == ["nl", "en"])
+        #expect(manifest.sequences.map(\.locale) == ["nl", "en"])
+    }
+
+    @Test func replacesTheManifestWithoutALanguage() async throws {
+        let directory = Self.makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        try await MaquetteExporter(definitions: [Self.stillDefinition(locales: ["nl", "en"])]).export(to: directory)
+        let manifest = try await MaquetteExporter(definitions: [Self.stillDefinition(locales: ["fr"])]).export(to: directory)
+
+        #expect(manifest.frames.map(\.locale) == ["fr"])
+    }
+
     /// An iOS view rendered on macOS would look like a Mac app, so it isn't rendered.
     @Test func leavesOutMaquettesForAnotherPlatform() async throws {
         let directory = Self.makeDirectory()
@@ -127,6 +175,19 @@ import Testing
             "Welcome",
             device: .currentPlatformSample,
             variants: [MaquetteVariant(locale: Locale(identifier: "nl"))],
+            animation: MaquetteAnimation(duration: .seconds(1), framesPerSecond: 2)
+        ) { _ in
+            StillSource()
+        }
+    }
+
+    /// A maquette that needs no capture, with a variant per locale. `nil` is a
+    /// variant that follows the process.
+    private static func stillDefinition(locales: [String?]) -> MaquetteDefinition {
+        MaquetteDefinition(
+            "Welcome",
+            device: .currentPlatformSample,
+            variants: locales.map { MaquetteVariant(locale: $0.map(Locale.init(identifier:))) },
             animation: MaquetteAnimation(duration: .seconds(1), framesPerSecond: 2)
         ) { _ in
             StillSource()

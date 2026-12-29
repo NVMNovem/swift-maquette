@@ -212,7 +212,12 @@ Maquettes/
   screens out. Launch a Mac app with the two variables in its own environment,
   without the `SIMCTL_CHILD_` prefix.
 - The locale reaches the view through the SwiftUI environment. `Text("Key")` follows
-  it; `String(localized:)` without a locale doesn't.
+  it. `String(localized:)` without a locale and what the app loads from a server
+  follow the language that the app was started in. To get every language right,
+  launch the app once per language into the same folder, with the launch argument
+  `-AppleLanguages "(nl)"` after the bundle identifier and
+  `SIMCTL_CHILD_MAQUETTE_EXPORT_LOCALE=nl`. Each launch then exports the variants in
+  that language and adds them to the manifest.
 - Without `MAQUETTE_OUTPUT_DIRECTORY` the files go to a `Maquette` folder in the
   temporary directory of the process.
 - The screens are found at run time. To keep an explicit list instead, create

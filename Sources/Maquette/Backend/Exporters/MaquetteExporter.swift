@@ -46,12 +46,29 @@ public struct MaquetteExporter {
     /// variable on when its name starts with `SIMCTL_CHILD_`.
     public static let exportOnLaunchVariable = "MAQUETTE_EXPORT_ON_LAUNCH"
 
-    private let definitions: [MaquetteDefinition]
+    /// The environment variable that limits an export on launch to one language.
+    ///
+    /// The language of an app is fixed when it starts: what the app writes with
+    /// `String(localized:)` or loads from a server doesn't follow the locale of a
+    /// variant. To get every language right, launch the app once per language, with
+    /// this variable set to that language and the app started in it, such as with
+    /// the launch argument `-AppleLanguages "(nl)"`. See ``init(definitions:locale:)``.
+    public static let exportLocaleVariable = "MAQUETTE_EXPORT_LOCALE"
 
-    /// - Parameter definitions: The maquettes to export, or `nil` to export every
-    ///   maquette that was registered with `#Maquette`.
-    public init(definitions: [MaquetteDefinition]? = nil) {
+    private let definitions: [MaquetteDefinition]
+    private let locale: Locale?
+
+    /// - Parameters:
+    ///   - definitions: The maquettes to export, or `nil` to export every maquette
+    ///     that was registered with `#Maquette`.
+    ///   - locale: The language that the process runs in, to export only the
+    ///     variants in that language, or `nil` to export every variant. A variant
+    ///     without a locale follows the process and is always exported. With a
+    ///     locale, the export is added to the manifest that is already in the
+    ///     folder, so that an export per language ends up as one.
+    public init(definitions: [MaquetteDefinition]? = nil, locale: Locale? = nil) {
         self.definitions = definitions ?? MaquetteRegistry.definitions
+        self.locale = locale
     }
 
     /// The folder that ``export(to:)`` writes to when it isn't given one: the folder
@@ -72,6 +89,7 @@ public struct MaquetteExporter {
     /// Existing files with the same name are replaced, and so are the frames of an
     /// animation that is exported again. Other files in the folder are left alone.
     /// The flows that UI tests recorded into the folder stay in the manifest.
+    /// An exporter with a locale also keeps the frames of earlier exports there.
     ///
     /// - Parameter directory: The folder to write to, or `nil` for
     ///   ``defaultDirectory``. It is created when it doesn't exist.
@@ -84,7 +102,7 @@ public struct MaquetteExporter {
         var jobs: [(definition: MaquetteDefinition, variant: MaquetteVariant, path: String)] = []
         var paths = Set<String>()
         for definition in definitions where definition.device.platform == Device.Platform.current {
-            for variant in definition.variants {
+            for variant in definition.variants where exports(variant) {
                 let path = Self.path(for: definition, in: variant)
                 guard paths.insert(path).inserted else {
                     throw MaquetteExportError.duplicateFrame(path: path)
@@ -125,11 +143,30 @@ public struct MaquetteExporter {
             )
         }
 
+        let existing = try? MaquetteManifest.read(from: directory)
         // The UI tests are another process that writes its flows to the same folder.
-        let flows = (try? MaquetteManifest.read(from: directory))?.sequences.filter { $0.kind == .flow } ?? []
-        let manifest = MaquetteManifest(frames: frames, sequences: sequences + flows)
+        let flows = existing?.sequences.filter { $0.kind == .flow } ?? []
+        var manifest = MaquetteManifest(frames: frames, sequences: sequences + flows)
+        if locale != nil, let existing {
+            // An export of one language is added to the exports of the others.
+            let earlierFrames = existing.frames.filter { !paths.contains($0.path) }
+            let earlierSequences = existing.sequences.filter { earlier in
+                earlier.kind != .flow && !sequences.contains { $0.matches(earlier) }
+            }
+            manifest = MaquetteManifest(
+                frames: earlierFrames + frames,
+                sequences: earlierSequences + sequences + flows
+            )
+        }
         try manifest.write(to: directory)
         return manifest
+    }
+
+    /// Whether a variant is part of this export: every variant, or with a locale
+    /// only the variants in its language and the ones that follow the process.
+    private func exports(_ variant: MaquetteVariant) -> Bool {
+        guard let locale, let variantLocale = variant.locale else { return true }
+        return variantLocale.language.languageCode == locale.language.languageCode
     }
 }
 
