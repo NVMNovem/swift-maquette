@@ -24,17 +24,25 @@ public struct SwiftUIScreenSource<Content: View>: ScreenSource {
 
     private let content: Content
     private let colorScheme: ColorScheme?
+    private let readiness: MaquetteReadiness
     private let delay: Duration
     private let readinessTimeout: Duration
 
     /// - Parameters:
     ///   - colorScheme: The appearance to render in, or `nil` to follow the system.
+    ///   - ready: When the view shows what has to be captured.
     ///   - delay: How long to wait before the capture, counted from when the view has
-    ///     appeared and every `maquetteReady(_:)` in it says that it is ready.
+    ///     appeared and is ready.
     ///   - content: The view to show on the device screen.
-    public init(colorScheme: ColorScheme? = nil, delay: Duration = .zero, @ViewBuilder content: () -> Content) {
+    public init(
+        colorScheme: ColorScheme? = nil,
+        ready readiness: MaquetteReadiness = .immediately,
+        delay: Duration = .zero,
+        @ViewBuilder content: () -> Content
+    ) {
         self.init(
             colorScheme: colorScheme,
+            ready: readiness,
             delay: delay,
             readinessTimeout: Self.defaultReadinessTimeout,
             content: content
@@ -44,12 +52,14 @@ public struct SwiftUIScreenSource<Content: View>: ScreenSource {
     /// - Parameter readinessTimeout: How long a view may take to become ready.
     init(
         colorScheme: ColorScheme?,
+        ready readiness: MaquetteReadiness = .immediately,
         delay: Duration,
         readinessTimeout: Duration,
         @ViewBuilder content: () -> Content
     ) {
         self.content = content()
         self.colorScheme = colorScheme
+        self.readiness = readiness
         self.delay = max(.zero, delay)
         self.readinessTimeout = readinessTimeout
     }
@@ -60,7 +70,7 @@ extension SwiftUIScreenSource {
     public func makeFrame(for device: Device) async throws -> CGImage {
         let readinessManager = ReadinessManager()
         let session = try CaptureSession(
-            content: content.environment(\.readinessManager, readinessManager),
+            content: content.modifier(ReadinessEnvironmentModifier(readinessManager: readinessManager)),
             device: device,
             colorScheme: colorScheme
         )
@@ -68,7 +78,7 @@ extension SwiftUIScreenSource {
 
         // Give SwiftUI one turn of the run loop to commit its first render.
         try await Task.sleep(for: Self.settleTime)
-        try await waitForContent(readinessManager)
+        try await waitForContent(readinessManager, in: session)
         return try session.capture(afterScreenUpdates: true)
     }
 
@@ -121,13 +131,13 @@ extension SwiftUIScreenSource {
                 .transaction { transaction in
                     transaction.animation = transaction.animation?.speed(1 / slowdown)
                 }
-                .environment(\.readinessManager, readinessManager),
+                .modifier(ReadinessEnvironmentModifier(readinessManager: readinessManager)),
             device: device,
             colorScheme: colorScheme
         )
         defer { session.close() }
         try await Task.sleep(for: Self.settleTime)
-        try await waitForContent(readinessManager)
+        try await waitForContent(readinessManager, in: session)
 
         // The frames are timed from here and not from before the view was hosted:
         // setting up the window takes longer than a frame, and that time would put
@@ -150,10 +160,38 @@ extension SwiftUIScreenSource {
     }
 
     /// Waits until the hosted view shows what has to be captured: until every
-    /// `maquetteReady(_:)` in it says so, and then for the delay.
-    private func waitForContent(_ readinessManager: ReadinessManager) async throws {
-        if !readinessManager.isReady {
-            try await readinessManager.waitUntilReady(timeout: readinessTimeout)
+    /// `maquetteReady(_:)` in it says so and the readiness is met, and then for the
+    /// delay.
+    private func waitForContent(_ readinessManager: ReadinessManager, in session: CaptureSession) async throws {
+        let deadline = ContinuousClock.now + readinessTimeout
+        let timeout = readinessTimeout
+        var didWait = false
+
+        func waitForViews() async throws {
+            guard !readinessManager.isReady else { return }
+            try await readinessManager.wait(until: deadline, timeout: timeout) { readinessManager.isReady }
+            didWait = true
+        }
+
+        try await waitForViews()
+        for step in readiness.steps {
+            switch step {
+            case .condition(let condition):
+                try await readinessManager.wait(until: deadline, timeout: timeout) {
+                    readinessManager.environment.map(condition) ?? false
+                }
+                didWait = true
+            case .work(let work):
+                try await finish(work, before: deadline)
+                didWait = true
+            case .settled(let duration):
+                try await waitUntilSettled(session, for: duration, until: deadline)
+            }
+            // What a step waited for can bring in a view that isn't ready yet.
+            try await waitForViews()
+        }
+
+        if didWait {
             // One more turn of the run loop, to render what the view just loaded.
             try await Task.sleep(for: Self.settleTime)
         }
@@ -161,6 +199,51 @@ extension SwiftUIScreenSource {
             try await Task.sleep(for: delay)
         }
     }
+
+    /// Runs the work of a readiness, and cancels it when the deadline passes first.
+    private func finish(
+        _ work: @escaping @MainActor () async throws -> Void,
+        before deadline: ContinuousClock.Instant
+    ) async throws {
+        let timeout = readinessTimeout
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await work()
+            }
+            group.addTask {
+                try await ContinuousClock().sleep(until: deadline)
+                throw ScreenSourceError.notReady(timeout: timeout)
+            }
+            defer { group.cancelAll() }
+            // Whichever ends first decides: the work, or the deadline with its error.
+            try await group.next()
+        }
+    }
+
+    /// Captures the hosted view until it stayed the same for a duration.
+    private func waitUntilSettled(
+        _ session: CaptureSession,
+        for duration: Duration,
+        until deadline: ContinuousClock.Instant
+    ) async throws {
+        let clock = ContinuousClock()
+        var lastPixels = try session.capture(afterScreenUpdates: true).dataProvider?.data as Data?
+        var unchangedSince = clock.now
+        while clock.now - unchangedSince < duration {
+            guard clock.now < deadline else {
+                throw ScreenSourceError.notReady(timeout: readinessTimeout)
+            }
+            try await clock.sleep(for: min(Self.settlePollInterval, duration))
+            // Without waiting for pending updates: that would disturb what is moving.
+            let pixels = try session.capture(afterScreenUpdates: false).dataProvider?.data as Data?
+            if pixels != lastPixels {
+                lastPixels = pixels
+                unchangedSince = clock.now
+            }
+        }
+    }
+
+    private static var settlePollInterval: Duration { .milliseconds(100) }
 
     private static var settleTime: Duration { .milliseconds(50) }
 
