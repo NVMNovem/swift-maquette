@@ -97,7 +97,9 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
                 override class var definition: Maquette.MaquetteDefinition? {
-                    .init("Home", device: .iPhone17Pro, ready: [.when { store.isLoaded }, .settled]) {
+                    .init("Home", device: .iPhone17Pro, ready: [.when {
+                                store.isLoaded
+                            }, .settled]) {
                 HomeView()
                     }
                 }
