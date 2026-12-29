@@ -146,6 +146,9 @@ ready:
 With an animation, the recording starts once the screen is ready and the delay has
 passed.
 
+The package has DocC documentation. In Xcode, choose Product > Build Documentation
+and open the article "Waiting for content" for more.
+
 ## Exporting to PNG
 
 `MaquetteExporter` renders every registered screen in every variant. Call it from a
