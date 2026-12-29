@@ -27,6 +27,9 @@ import SwiftUI
 /// }
 /// ```
 ///
+/// The content reads `true` from the `isMaquette` environment value, without setting
+/// it: use it to leave out what doesn't belong in a mockup.
+///
 /// Pass an animation to record the screen over time, from the moment the view
 /// appears. The export then holds a series of frames instead of one:
 ///

@@ -3,7 +3,9 @@ import Foundation
 
 /// Renders maquettes and writes them to a folder as PNG files, with a manifest.
 ///
-/// Run the export from a test, so that `xcodebuild test` produces the files:
+/// An app that is launched with ``exportOnLaunchVariable`` set exports by itself, so
+/// most apps never call this. To export from a test instead, so that
+/// `xcodebuild test` produces the files:
 ///
 /// ```swift
 /// @Test @MainActor func exportMaquettes() async throws {
@@ -35,6 +37,14 @@ public struct MaquetteExporter {
     /// `TEST_RUNNER_`, so set `TEST_RUNNER_MAQUETTE_OUTPUT_DIRECTORY` on the command
     /// line.
     public static let outputDirectoryVariable = "MAQUETTE_OUTPUT_DIRECTORY"
+
+    /// The environment variable that makes an app export its maquettes by itself.
+    ///
+    /// Launch the app with this variable set to `1`, and Maquette exports every
+    /// registered maquette to ``defaultDirectory`` once the app has finished
+    /// launching, and then ends the app. For an app in a simulator, `simctl` passes a
+    /// variable on when its name starts with `SIMCTL_CHILD_`.
+    public static let exportOnLaunchVariable = "MAQUETTE_EXPORT_ON_LAUNCH"
 
     private let definitions: [MaquetteDefinition]
 

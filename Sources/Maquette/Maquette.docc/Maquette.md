@@ -18,12 +18,16 @@ import Maquette
 }
 ```
 
-``MaquetteExporter`` then renders every registered screen in every variant to PNG
-files, with a manifest that describes them. To look at a screen on a device while
+Launch the app with ``MaquetteExporter/exportOnLaunchVariable`` set, and Maquette
+renders every registered screen in every variant to PNG files, with a manifest that
+describes them. The app needs no test and no code for it. To look at a screen on a device while
 you work, put it in a ``DeviceMockup`` inside a `#Preview`.
 
 A screen that loads its content after it appears says when it is ready. See
 <doc:WaitingForContent>.
+
+A view reads `true` from the `isMaquette` environment value while Maquette renders
+it, without anyone setting it. Use it to leave out what doesn't belong in a mockup.
 
 ## Topics
 
@@ -33,6 +37,10 @@ A screen that loads its content after it appears says when it is ready. See
 - ``MaquetteDefinition``
 - ``MaquetteVariant``
 - ``Device``
+
+### Knowing that Maquette renders the view
+
+- ``SwiftUICore/EnvironmentValues/isMaquette``
 
 ### Waiting for content
 

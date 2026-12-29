@@ -78,6 +78,32 @@ import Maquette
 The view shows its state by itself, so a screen with an error or a filled list needs
 no test data and no UI test that taps its way there.
 
+## Knowing that Maquette renders the view
+
+A view sometimes shows something that doesn't belong in a mockup, such as a request
+for a review or a banner about notifications. Maquette sets the `isMaquette`
+environment value to `true` in every view that it renders, so the view only has to
+read it:
+
+```swift
+import Maquette
+
+struct HomeView: View {
+
+    @Environment(\.isMaquette) private var isMaquette
+
+    var body: some View {
+        ProductList()
+            .overlay { if !isMaquette { ReviewRequest() } }
+    }
+}
+```
+
+- You never set the value yourself. It is `true` in the content of `#Maquette`, of a
+  `MaquetteDefinition` and of a `DeviceMockup`, and `false` everywhere else.
+- A flow recorded with `MaquetteFlows` shows the running app, where the value stays
+  `false`.
+
 ## Waiting for content
 
 A still is captured as soon as the view has appeared. Content that loads after that,
@@ -151,8 +177,50 @@ and open the article "Waiting for content" for more.
 
 ## Exporting to PNG
 
-`MaquetteExporter` renders every registered screen in every variant. Call it from a
-test in the test target of your app:
+Launch the app with `MAQUETTE_EXPORT_ON_LAUNCH` set, and Maquette renders every
+registered screen in every variant, writes the files and ends the app. The app needs
+no test target and no code for it. In a simulator, `simctl` passes a variable on when
+its name starts with `SIMCTL_CHILD_`:
+
+```sh
+xcodebuild build -scheme MyApp -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
+xcrun simctl install booted path/to/MyApp.app
+
+SIMCTL_CHILD_MAQUETTE_EXPORT_ON_LAUNCH=1 \
+SIMCTL_CHILD_MAQUETTE_OUTPUT_DIRECTORY="$PWD/Maquettes" \
+    xcrun simctl launch --console-pty --terminate-running-process booted com.example.MyApp
+```
+
+The command returns when the app has ended. The app prints
+`Maquette export finished: …` after an export and `Maquette export failed: …` when
+something went wrong. Look for those lines: `simctl` returns status 0 either way.
+
+The folder gets one PNG file per variant and a `manifest.json` that lists them:
+
+```text
+Maquettes/
+├── manifest.json
+└── Login/
+    ├── iphone-17-pro_light_large_nl.png
+    └── iphone-17-pro_dark_large_nl.png
+```
+
+- Without the variable nothing happens: the app starts as always.
+- On the command line `xcodebuild` asks to trust a macro package first. Trust it once
+  in Xcode, or pass `-skipMacroValidation`.
+- A screen is rendered on the platform of its device only. A Mac app leaves iOS
+  screens out. Launch a Mac app with the two variables in its own environment,
+  without the `SIMCTL_CHILD_` prefix.
+- The locale reaches the view through the SwiftUI environment. `Text("Key")` follows
+  it; `String(localized:)` without a locale doesn't.
+- Without `MAQUETTE_OUTPUT_DIRECTORY` the files go to a `Maquette` folder in the
+  temporary directory of the process.
+- The screens are found at run time. To keep an explicit list instead, create
+  `MaquetteDefinition` values and pass them to `MaquetteExporter(definitions:)`.
+
+### From a test
+
+`MaquetteExporter` can also be called from a test, so that `xcodebuild test` exports:
 
 ```swift
 import Maquette
@@ -168,31 +236,11 @@ TEST_RUNNER_MAQUETTE_OUTPUT_DIRECTORY="$PWD/Maquettes" \
     xcodebuild test -scheme MyApp -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
 ```
 
-The folder gets one PNG file per variant and a `manifest.json` that lists them:
-
-```text
-Maquettes/
-├── manifest.json
-└── Login/
-    ├── iphone-17-pro_light_large_nl.png
-    └── iphone-17-pro_dark_large_nl.png
-```
-
 - On iOS the test has to be hosted in an app, because a view can only be captured in
   a process with a window scene. The test target of an app is hosted by default.
 - Link Maquette in the app target only, and let the hosted test use it through the
   app. When the test target links the package too, the process can hold two copies of
   it, and screens registered in the app may then not be found.
-- On the command line `xcodebuild` asks to trust a macro package first. Trust it once
-  in Xcode, or pass `-skipMacroValidation`.
-- A screen is rendered on the platform of its device only. A test run on macOS leaves
-  iOS screens out.
-- The locale reaches the view through the SwiftUI environment. `Text("Key")` follows
-  it; `String(localized:)` without a locale doesn't.
-- Without the environment variable the files go to a `Maquette` folder in the
-  temporary directory of the process.
-- The screens are found at run time. To keep an explicit list instead, create
-  `MaquetteDefinition` values and pass them to `MaquetteExporter(definitions:)`.
 
 ## Recording animations
 
@@ -291,6 +339,9 @@ for a named step of a flow, a `label`. An animation also has `framesPerSecond`.
   `Animation.speed(_:)` set through the root transaction for slow motion.
 - `#Maquette` expands to a subclass of `MaquetteProvider`, and `MaquetteRegistry` finds
   those subclasses through the Objective-C runtime.
+- The export on launch starts from `+load` in a small Objective-C library, the only
+  code that runs by itself when an app starts. It reads one environment variable and
+  does nothing without it.
 - Only public API is used.
 
 ## Requirements
