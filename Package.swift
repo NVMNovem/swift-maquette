@@ -29,9 +29,11 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
             ]
         ),
+        // Objective-C: starts the export when the app is launched for it.
+        .target(name: "MaquetteBootstrap"),
         .target(
             name: "Maquette",
-            dependencies: ["MaquetteMacros"],
+            dependencies: ["MaquetteBootstrap", "MaquetteMacros"],
             resources: [.process("Resources")]
         ),
         .target(name: "MaquetteFlows", dependencies: ["Maquette"]),

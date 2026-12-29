@@ -36,6 +36,14 @@ public struct MaquetteExporter {
     /// line.
     public static let outputDirectoryVariable = "MAQUETTE_OUTPUT_DIRECTORY"
 
+    /// The environment variable that makes an app export its maquettes by itself.
+    ///
+    /// Launch the app with this variable set to `1`, and Maquette exports every
+    /// registered maquette to ``defaultDirectory`` once the app has finished
+    /// launching, and then ends the app. For an app in a simulator, `simctl` passes a
+    /// variable on when its name starts with `SIMCTL_CHILD_`.
+    public static let exportOnLaunchVariable = "MAQUETTE_EXPORT_ON_LAUNCH"
+
     private let definitions: [MaquetteDefinition]
 
     /// - Parameter definitions: The maquettes to export, or `nil` to export every
