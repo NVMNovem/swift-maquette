@@ -14,6 +14,8 @@ import AppKit
 /// deliberately not used: it doesn't correctly draw the views that SwiftUI builds on
 /// UIKit or AppKit internally, such as `List` and `NavigationStack`.
 ///
+/// The hosted view reads `true` from the `isMaquette` environment value.
+///
 /// The frame looks like the platform that rendered it. Capture iOS screens in iOS and
 /// Mac screens on macOS.
 ///
@@ -60,7 +62,9 @@ extension SwiftUIScreenSource {
     public func makeFrame(for device: Device) async throws -> CGImage {
         let readinessManager = ReadinessManager()
         let session = try CaptureSession(
-            content: content.environment(\.readinessManager, readinessManager),
+            content: content
+                .environment(\.readinessManager, readinessManager)
+                .environment(\.isMaquette, true),
             device: device,
             colorScheme: colorScheme
         )
@@ -121,7 +125,8 @@ extension SwiftUIScreenSource {
                 .transaction { transaction in
                     transaction.animation = transaction.animation?.speed(1 / slowdown)
                 }
-                .environment(\.readinessManager, readinessManager),
+                .environment(\.readinessManager, readinessManager)
+                .environment(\.isMaquette, true),
             device: device,
             colorScheme: colorScheme
         )

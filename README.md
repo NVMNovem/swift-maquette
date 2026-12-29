@@ -78,6 +78,32 @@ import Maquette
 The view shows its state by itself, so a screen with an error or a filled list needs
 no test data and no UI test that taps its way there.
 
+## Knowing that Maquette renders the view
+
+A view sometimes shows something that doesn't belong in a mockup, such as a request
+for a review or a banner about notifications. Maquette sets the `isMaquette`
+environment value to `true` in every view that it renders, so the view only has to
+read it:
+
+```swift
+import Maquette
+
+struct HomeView: View {
+
+    @Environment(\.isMaquette) private var isMaquette
+
+    var body: some View {
+        ProductList()
+            .overlay { if !isMaquette { ReviewRequest() } }
+    }
+}
+```
+
+- You never set the value yourself. It is `true` in the content of `#Maquette`, of a
+  `MaquetteDefinition` and of a `DeviceMockup`, and `false` everywhere else.
+- A flow recorded with `MaquetteFlows` shows the running app, where the value stays
+  `false`.
+
 ## Waiting for content
 
 A still is captured as soon as the view has appeared. Content that loads after that,
