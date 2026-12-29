@@ -3,7 +3,9 @@ import Foundation
 
 /// Renders maquettes and writes them to a folder as PNG files, with a manifest.
 ///
-/// Run the export from a test, so that `xcodebuild test` produces the files:
+/// An app that is launched with ``exportOnLaunchVariable`` set exports by itself, so
+/// most apps never call this. To export from a test instead, so that
+/// `xcodebuild test` produces the files:
 ///
 /// ```swift
 /// @Test @MainActor func exportMaquettes() async throws {
