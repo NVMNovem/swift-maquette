@@ -9,7 +9,8 @@ public enum ScreenSourceError: Error, Hashable, Sendable {
     /// `MaquetteAnimation.slowdown`.
     case recordingTooSlow(slowdown: Double)
 
-    /// A view that uses `maquetteReady(_:)` didn't become ready in time. The view may
-    /// have failed to load its content.
+    /// The screen didn't become ready in time: a view that uses `maquetteReady(_:)`
+    /// kept saying that it is loading, or a `MaquetteReadiness` wasn't met. The screen
+    /// may have failed to load its content.
     case notReady(timeout: Duration)
 }
