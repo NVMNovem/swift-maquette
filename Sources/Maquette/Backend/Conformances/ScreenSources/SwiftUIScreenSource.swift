@@ -30,7 +30,7 @@ public struct SwiftUIScreenSource<Content: View>: ScreenSource {
 
     /// - Parameters:
     ///   - colorScheme: The appearance to render in, or `nil` to follow the system.
-    ///   - ready: When the view shows what has to be captured.
+    ///   - readiness: When the view shows what has to be captured.
     ///   - delay: How long to wait before the capture, counted from when the view has
     ///     appeared and is ready.
     ///   - content: The view to show on the device screen.
