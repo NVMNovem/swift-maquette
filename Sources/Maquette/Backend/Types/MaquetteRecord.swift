@@ -7,6 +7,14 @@
 /// without a list kept by hand. The definition itself is only created when the
 /// registry calls the function.
 ///
+/// The function follows the C calling convention, because `@section` only takes a
+/// constant: a Swift closure that mentions a global constant or variable of the app
+/// doesn't count as one, and a C function does. That is also why the definition is
+/// handed back through a pointer, as a C function can't return a Swift value.
+///
 /// Don't write a record by hand: use the macro, or pass a list of definitions to
 /// ``MaquetteExporter``.
-public typealias MaquetteRecord = @MainActor @Sendable () -> MaquetteDefinition
+///
+/// - Parameter definition: Uninitialized memory for one ``MaquetteDefinition``. The
+///   function initializes it.
+public typealias MaquetteRecord = @MainActor @convention(c) (_ definition: UnsafeMutableRawPointer) -> Void

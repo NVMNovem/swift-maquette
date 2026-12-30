@@ -18,7 +18,7 @@ public enum MaquetteRegistry {
         for index in 0..<_dyld_image_count() {
             guard let header = _dyld_get_image_header(index) else { continue }
             for record in records(in: header) {
-                definitions.append(record())
+                definitions.append(definition(from: record))
             }
         }
         return definitions.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -40,6 +40,15 @@ public enum MaquetteRegistry {
         return start.withMemoryRebound(to: MaquetteRecord.self, capacity: count) { records in
             Array(UnsafeBufferPointer(start: records, count: count))
         }
+    }
+
+    /// Calls a record, which creates the definition in the memory it is given.
+    private static func definition(from record: MaquetteRecord) -> MaquetteDefinition {
+        let definition = UnsafeMutablePointer<MaquetteDefinition>.allocate(capacity: 1)
+        defer { definition.deallocate() }
+
+        record(definition)
+        return definition.move()
     }
 
     // The segment and the section that `MaquetteMacro` places the records in. The

@@ -18,7 +18,7 @@ let package = Package(
         .library(name: "MaquetteFlows", targets: ["MaquetteFlows"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/swiftlang/swift-syntax.git", "602.0.0"..<"605.0.0"),
+        .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0"..<"605.0.0"),
     ],
     targets: [
         .macro(

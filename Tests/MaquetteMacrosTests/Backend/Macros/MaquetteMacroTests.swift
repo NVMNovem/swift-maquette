@@ -21,10 +21,11 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             @section("__DATA_CONST,__maquettes")
             @used
-            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = {
-                .init("Login", device: .iPhone17Pro) {
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro) {
                 LoginView(state: .error)
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -40,10 +41,11 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             @section("__DATA_CONST,__maquettes")
             @used
-            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = {
-                .init("Login", device: .iPhone17Pro, colorSchemes: [.light, .dark], locales: [Locale(identifier: "nl")]) {
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro, colorSchemes: [.light, .dark], locales: [Locale(identifier: "nl")]) {
                 LoginView()
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -59,10 +61,11 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             @section("__DATA_CONST,__maquettes")
             @used
-            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = {
-                .init("Welcome", device: .iPhone17Pro, animation: MaquetteAnimation(duration: .seconds(2))) {
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Welcome", device: .iPhone17Pro, animation: MaquetteAnimation(duration: .seconds(2))) {
                 WelcomeView()
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -78,10 +81,11 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             @section("__DATA_CONST,__maquettes")
             @used
-            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = {
-                .init("Home", device: .iPhone17Pro, delay: .seconds(2)) {
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Home", device: .iPhone17Pro, delay: .seconds(2)) {
                 HomeView()
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -97,12 +101,13 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             @section("__DATA_CONST,__maquettes")
             @used
-            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = {
-                .init("Home", device: .iPhone17Pro, ready: [.when {
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Home", device: .iPhone17Pro, ready: [.when {
                             store.isLoaded
                         }, .settled]) {
                 HomeView()
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -116,8 +121,9 @@ import SwiftSyntaxMacrosGenericTestSupport
             expandedSource: """
             @section("__DATA_CONST,__maquettes")
             @used
-            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = {
-                .init("Login", device: .iPhone17Pro, content: makeLogin)
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro, content: makeLogin)
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -134,8 +140,9 @@ import SwiftSyntaxMacrosGenericTestSupport
             enum Maquettes {
                 @section("__DATA_CONST,__maquettes")
                 @used
-                private nonisolated static let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = {
-                    .init("Login", device: .iPhone17Pro, content: makeLogin)
+                private nonisolated static let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                    let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro, content: makeLogin)
+                    memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
                 }
             }
             """
@@ -152,6 +159,7 @@ import SwiftSyntaxMacrosGenericTestSupport
             """,
             expandedSource: """
             func makeMaquettes() {
+                #Maquette("Login", device: .iPhone17Pro, content: makeLogin)
             }
             """,
             diagnostics: [

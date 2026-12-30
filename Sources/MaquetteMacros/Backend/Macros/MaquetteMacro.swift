@@ -12,7 +12,7 @@ import SwiftSyntaxMacros
 /// ```
 ///
 /// into a constant with a unique name that holds a `MaquetteRecord`: a function that
-/// returns a `MaquetteDefinition` built from the same arguments. `@section` places
+/// creates a `MaquetteDefinition` from the same arguments. `@section` places
 /// the constant in a section of the binary of its own, and `@used` keeps it there
 /// although nothing refers to it. That is what makes the definition discoverable:
 /// `MaquetteRegistry` reads the section at run time, so no list has to be kept by
@@ -31,24 +31,28 @@ public struct MaquetteMacro: DeclarationMacro {
         // initializer of `MaquetteDefinition` take the same parameters, so the
         // compiler has already checked them against that signature.
         //
-        // The initializer is written as `.init`, which takes its type from the return
-        // type of the record. Spelling it `Maquette.MaquetteDefinition(...)` doesn't
-        // compile: in an expression `Maquette` is the macro, not the module.
+        // The initializer is written as `.init`, which takes its type from the constant
+        // it is assigned to. Spelling it `Maquette.MaquetteDefinition(...)` doesn't
+        // compile: in an expression `Maquette.` is the macro, not the module. Where
+        // the expansion does need the type in an expression, it uses a module
+        // selector, `Maquette::MaquetteDefinition`.
         var definition = ".init(\(node.arguments.trimmed))"
         if let content = node.trailingClosure {
             definition += " \(content.trimmed)"
         }
 
         // `@section` only takes a constant, and a closure that captures nothing is
-        // one. The definition is created when the registry calls the closure.
+        // one. The record is a C function, so that the content can mention globals
+        // of the app. The definition is created when the registry calls the closure.
         let modifiers = try isWrittenInType(context) ? "private nonisolated static" : "private nonisolated"
         let record = context.makeUniqueName("Maquette")
         return [
             """
             @section("\(raw: section)")
             @used
-            \(raw: modifiers) let \(record): Maquette.MaquetteRecord = {
-                \(raw: definition)
+            \(raw: modifiers) let \(record): Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = \(raw: definition)
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         ]
