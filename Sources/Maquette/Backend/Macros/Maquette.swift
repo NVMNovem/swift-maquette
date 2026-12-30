@@ -9,7 +9,8 @@ import SwiftUI
 /// }
 /// ```
 ///
-/// Write the macro at file scope, like `#Preview`. Nothing is rendered where it is
+/// Write the macro at file scope, like `#Preview`, or directly in a type that isn't
+/// generic. It can't be written in a function. Nothing is rendered where it is
 /// written: the macro only registers the definition. ``MaquetteRegistry`` finds every
 /// definition in the running process, and ``MaquetteExporter`` renders them to PNG
 /// files.

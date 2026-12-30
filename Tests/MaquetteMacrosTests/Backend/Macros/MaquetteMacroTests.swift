@@ -10,8 +10,8 @@ import SwiftSyntaxMacrosGenericTestSupport
 @Suite struct MaquetteMacroTests {
 
     // The content closure is copied as it was written, so its body keeps the
-    // indentation of the source and not that of the generated class.
-    @Test func expandsToAProviderClass() {
+    // indentation of the source and not that of the generated record.
+    @Test func expandsToARecordInASection() {
         assertExpansion(
             """
             #Maquette("Login", device: .iPhone17Pro) {
@@ -19,12 +19,13 @@ import SwiftSyntaxMacrosGenericTestSupport
             }
             """,
             expandedSource: """
-            final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
-                override class var definition: Maquette.MaquetteDefinition? {
-                    .init("Login", device: .iPhone17Pro) {
+            @section("__DATA_CONST,__maquettes")
+            @used
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro) {
                 LoginView(state: .error)
-                    }
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -38,12 +39,13 @@ import SwiftSyntaxMacrosGenericTestSupport
             }
             """,
             expandedSource: """
-            final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
-                override class var definition: Maquette.MaquetteDefinition? {
-                    .init("Login", device: .iPhone17Pro, colorSchemes: [.light, .dark], locales: [Locale(identifier: "nl")]) {
+            @section("__DATA_CONST,__maquettes")
+            @used
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro, colorSchemes: [.light, .dark], locales: [Locale(identifier: "nl")]) {
                 LoginView()
-                    }
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -57,12 +59,13 @@ import SwiftSyntaxMacrosGenericTestSupport
             }
             """,
             expandedSource: """
-            final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
-                override class var definition: Maquette.MaquetteDefinition? {
-                    .init("Welcome", device: .iPhone17Pro, animation: MaquetteAnimation(duration: .seconds(2))) {
+            @section("__DATA_CONST,__maquettes")
+            @used
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Welcome", device: .iPhone17Pro, animation: MaquetteAnimation(duration: .seconds(2))) {
                 WelcomeView()
-                    }
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -76,12 +79,13 @@ import SwiftSyntaxMacrosGenericTestSupport
             }
             """,
             expandedSource: """
-            final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
-                override class var definition: Maquette.MaquetteDefinition? {
-                    .init("Home", device: .iPhone17Pro, delay: .seconds(2)) {
+            @section("__DATA_CONST,__maquettes")
+            @used
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Home", device: .iPhone17Pro, delay: .seconds(2)) {
                 HomeView()
-                    }
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -95,14 +99,15 @@ import SwiftSyntaxMacrosGenericTestSupport
             }
             """,
             expandedSource: """
-            final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
-                override class var definition: Maquette.MaquetteDefinition? {
-                    .init("Home", device: .iPhone17Pro, ready: [.when {
-                                store.isLoaded
-                            }, .settled]) {
+            @section("__DATA_CONST,__maquettes")
+            @used
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Home", device: .iPhone17Pro, ready: [.when {
+                            store.isLoaded
+                        }, .settled]) {
                 HomeView()
-                    }
                 }
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
             }
             """
         )
@@ -114,23 +119,69 @@ import SwiftSyntaxMacrosGenericTestSupport
             #Maquette("Login", device: .iPhone17Pro, content: makeLogin)
             """,
             expandedSource: """
-            final class __macro_local_8MaquettefMu_: Maquette.MaquetteProvider {
-                override class var definition: Maquette.MaquetteDefinition? {
-                    .init("Login", device: .iPhone17Pro, content: makeLogin)
+            @section("__DATA_CONST,__maquettes")
+            @used
+            private nonisolated let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro, content: makeLogin)
+                memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
+            }
+            """
+        )
+    }
+
+    @Test func expandsToAStaticRecordInAType() {
+        assertExpansion(
+            """
+            enum Maquettes {
+                #Maquette("Login", device: .iPhone17Pro, content: makeLogin)
+            }
+            """,
+            expandedSource: """
+            enum Maquettes {
+                @section("__DATA_CONST,__maquettes")
+                @used
+                private nonisolated static let __macro_local_8MaquettefMu_: Maquette.MaquetteRecord = { memory in
+                    let definition: Maquette.MaquetteDefinition = .init("Login", device: .iPhone17Pro, content: makeLogin)
+                    memory.initializeMemory(as: Maquette::MaquetteDefinition.self, to: definition)
                 }
             }
             """
         )
     }
 
+    // A local constant can't be placed in a section.
+    @Test func refusesAFunctionBody() {
+        assertExpansion(
+            """
+            func makeMaquettes() {
+                #Maquette("Login", device: .iPhone17Pro, content: makeLogin)
+            }
+            """,
+            expandedSource: """
+            func makeMaquettes() {
+                #Maquette("Login", device: .iPhone17Pro, content: makeLogin)
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "#Maquette has to be written at file scope or directly in a type",
+                    line: 2,
+                    column: 5
+                )
+            ]
+        )
+    }
+
     private func assertExpansion(
         _ source: String,
         expandedSource: String,
+        diagnostics: [DiagnosticSpec] = [],
         sourceLocation: SourceLocation = #_sourceLocation
     ) {
         assertMacroExpansion(
             source,
             expandedSource: expandedSource,
+            diagnostics: diagnostics,
             macroSpecs: ["Maquette": MacroSpec(type: MaquetteMacro.self)],
             failureHandler: { failure in
                 Issue.record(Comment(rawValue: failure.message), sourceLocation: sourceLocation)

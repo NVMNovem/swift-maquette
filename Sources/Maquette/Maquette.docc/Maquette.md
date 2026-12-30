@@ -57,7 +57,7 @@ it, without anyone setting it. Use it to leave out what doesn't belong in a mock
 - ``MaquetteManifest``
 - ``MaquetteExportError``
 - ``MaquetteRegistry``
-- ``MaquetteProvider``
+- ``MaquetteRecord``
 
 ### Showing a device
 

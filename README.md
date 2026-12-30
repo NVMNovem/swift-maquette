@@ -21,7 +21,7 @@ To use Maquette in a Swift package, add it to the dependencies in your `Package.
 file and to the target that uses it:
 
 ```swift
-// swift-tools-version: 6.2
+// swift-tools-version: 6.3
 
 import PackageDescription
 
@@ -65,7 +65,7 @@ build.
 ## Registering screens
 
 `#Maquette` registers a screen with a name, a device and the variants to render. Write
-it at file scope, like `#Preview`:
+it at file scope, like `#Preview`, or directly in a type that isn't generic:
 
 ```swift
 import Maquette
@@ -342,8 +342,9 @@ for a named step of a flow, a `label`. An animation also has `framesPerSecond`.
   `RealityView`.
 - An animation is recorded from one hosted view that stays in its window, with
   `Animation.speed(_:)` set through the root transaction for slow motion.
-- `#Maquette` expands to a subclass of `MaquetteProvider`, and `MaquetteRegistry` finds
-  those subclasses through the Objective-C runtime.
+- `#Maquette` expands to a constant that `@section` and `@used` place in a section of
+  the binary of its own, and `MaquetteRegistry` reads that section. The constant holds
+  a C function that creates the definition, so no list has to be kept by hand.
 - The export on launch starts from `+load` in a small Objective-C library, the only
   code that runs by itself when an app starts. It reads one environment variable and
   does nothing without it.
@@ -351,7 +352,7 @@ for a named step of a flow, a `label`. An animation also has `framesPerSecond`.
 
 ## Requirements
 
-iOS 18 or macOS 15, or later. Swift 6.2.
+iOS 18 or macOS 15, or later. Swift 6.3, for `@section` and `@used`.
 
 A view only looks right when its own platform renders it: an iPhone view rendered on
 macOS would look like a Mac app. Maquette therefore renders iOS screens in iOS

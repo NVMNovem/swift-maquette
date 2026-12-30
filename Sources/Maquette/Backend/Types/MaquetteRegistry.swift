@@ -1,6 +1,5 @@
 import Foundation
 import MachO
-import ObjectiveC
 
 /// Finds the maquettes that were registered with `#Maquette`.
 @MainActor
@@ -17,26 +16,43 @@ public enum MaquetteRegistry {
     public static var definitions: [MaquetteDefinition] {
         var definitions: [MaquetteDefinition] = []
         for index in 0..<_dyld_image_count() {
-            guard let image = _dyld_get_image_name(index), !isSystemImage(String(cString: image)) else { continue }
-
-            var count: UInt32 = 0
-            guard let names = objc_copyClassNamesForImage(image, &count) else { continue }
-            defer { free(names) }
-
-            for name in UnsafeBufferPointer(start: names, count: Int(count)) {
-                guard let provider = objc_lookUpClass(name) as? MaquetteProvider.Type,
-                      let definition = provider.definition
-                else { continue }
-                definitions.append(definition)
+            guard let header = _dyld_get_image_header(index) else { continue }
+            for record in records(in: header) {
+                definitions.append(definition(from: record))
             }
         }
         return definitions.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Whether an image belongs to the operating system. Those never hold maquettes,
-    /// and there are hundreds of them. In a simulator the system images sit inside
-    /// the runtime, under the same two folders.
-    private static func isSystemImage(_ path: String) -> Bool {
-        path.contains("/System/Library/") || path.contains("/usr/lib/")
+    /// The records that `#Maquette` wrote into one loaded image, such as the app or
+    /// a framework.
+    private static func records(in header: UnsafePointer<mach_header>) -> [MaquetteRecord] {
+        // The images of the operating system sit in the shared cache. Those never
+        // hold maquettes, and there are hundreds of them.
+        guard header.pointee.flags & MH_DYLIB_IN_CACHE == 0 else { return [] }
+
+        // Every platform that Maquette supports is 64-bit.
+        let header = UnsafeRawPointer(header).assumingMemoryBound(to: mach_header_64.self)
+        var size: UInt = 0
+        guard let start = getsectiondata(header, segmentName, sectionName, &size) else { return [] }
+
+        let count = Int(size) / MemoryLayout<MaquetteRecord>.stride
+        return start.withMemoryRebound(to: MaquetteRecord.self, capacity: count) { records in
+            Array(UnsafeBufferPointer(start: records, count: count))
+        }
     }
+
+    /// Calls a record, which creates the definition in the memory it is given.
+    private static func definition(from record: MaquetteRecord) -> MaquetteDefinition {
+        let definition = UnsafeMutablePointer<MaquetteDefinition>.allocate(capacity: 1)
+        defer { definition.deallocate() }
+
+        record(definition)
+        return definition.move()
+    }
+
+    // The segment and the section that `MaquetteMacro` places the records in. The
+    // macro is built as a separate program, so it spells the same two names itself.
+    private static var segmentName: String { "__DATA_CONST" }
+    private static var sectionName: String { "__maquettes" }
 }
