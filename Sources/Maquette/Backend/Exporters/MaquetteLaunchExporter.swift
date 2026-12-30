@@ -60,7 +60,7 @@ final class MaquetteLaunchExporter: NSObject {
 
     /// Keeps the linker from leaving `MaquetteBootstrap` out of the app: nothing
     /// else refers to that library.
-    @objc static func linkBootstrap() {
+    @objc nonisolated static func linkBootstrap() {
         MaquetteBootstrapLink()
     }
 }

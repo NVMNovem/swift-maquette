@@ -10,6 +10,13 @@ import Testing
     Text("Another registry sample")
 }
 
+enum RegistrySamples {
+
+    #Maquette("Registry sample in a type", device: .iPhone17Pro) {
+        Text("Registry sample in a type")
+    }
+}
+
 @MainActor
 @Suite struct MaquetteRegistryTests {
 
@@ -20,6 +27,16 @@ import Testing
         #expect(sample.device == .iPhone17Pro)
         #expect(sample.variants.map(\.colorScheme) == [.light, .dark])
         #expect(definitions.contains { $0.name == "Another registry sample" })
+    }
+
+    @Test func findsDefinitionsWrittenInAType() {
+        #expect(MaquetteRegistry.definitions.contains { $0.name == "Registry sample in a type" })
+    }
+
+    @Test func createsEveryDefinitionOnce() {
+        let names = MaquetteRegistry.definitions.map(\.name)
+
+        #expect(names.count { $0 == "Registry sample" } == 1)
     }
 
     @Test func sortsDefinitionsByName() {

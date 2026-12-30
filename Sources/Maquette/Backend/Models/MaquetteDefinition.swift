@@ -113,3 +113,11 @@ private struct VariantEnvironmentModifier: ViewModifier {
         }
     }
 }
+
+/// Every app that uses `#Maquette` refers to `MaquetteDefinition`, and this refers to
+/// what exports on launch, so that the linker keeps that part in the app. Nothing
+/// calls it: `@used` keeps the compiler from removing it as unused.
+@used
+private let launchExporterLink: @Sendable () -> Void = {
+    MaquetteLaunchExporter.linkBootstrap()
+}
